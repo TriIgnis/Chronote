@@ -2,6 +2,7 @@ import { CAPTURE_VIEW_TYPE, CaptureView } from "./src/capture";
 import { CaptureSettings } from "./src/core/types";
 import { migratePluginData, PluginDataStore } from "./src/storage/PluginDataStore";
 import { DraftRecord, DraftStore } from "./src/storage/DraftStore";
+import { createToggleHandler } from "./src/ipc/LocalServer";
 import {
 	App,
 	FuzzySuggestModal,
@@ -676,28 +677,18 @@ export default class FloatingNotesPlugin extends Plugin {
 
 	private startServer() {
 		this.stopServer();
+		const serverPort = this.settings.port;
 
-		this.server = http.createServer((req, res) => {
-			const remoteAddr = req.socket.remoteAddress;
-			if (remoteAddr !== "127.0.0.1" && remoteAddr !== "::1" && remoteAddr !== "::ffff:127.0.0.1") {
-				res.writeHead(403);
-				res.end("Forbidden");
-				return;
-			}
-
-			if (req.url === "/toggle") {
-				void this.toggleCapture();
-				res.writeHead(200, { "Content-Type": "application/json" });
-				res.end(JSON.stringify({ ok: true }));
-			} else {
-				res.writeHead(404);
-				res.end("Not found");
-			}
-		});
+		this.server = http.createServer(createToggleHandler(() => serverPort, () => {
+			void this.toggleCapture().catch(error => {
+				console.error("Chronote: failed to toggle capture window", error);
+				new Notice("Chronote：无法打开记录窗口，请查看开发者控制台。");
+			});
+		}));
 
 		this.server.keepAliveTimeout = 0;
 
-		this.server.listen(this.settings.port, "127.0.0.1", () => {
+		this.server.listen(serverPort, "127.0.0.1", () => {
 			if (!this.ballStarted && this.settings.autoStartBall && this.settings.ballExecutable.trim()) {
 				this.ballStarted = true;
 				this.startBall();
@@ -1116,12 +1107,7 @@ class FloatingNotesSettingTab extends PluginSettingTab {
  display() {
   const el = this.containerEl;
   el.empty();
-  new Setting(el).setName("随 Obsidian 启动悬浮球").setDesc("启用后，Chronote 插件加载时自动打开桌面悬浮球。")
-   .addToggle(t => t.setValue(this.plugin.settings.autoStartBall).onChange(async v => { this.plugin.settings.autoStartBall = v; await this.plugin.saveSettings(); }));
-  new Setting(el).setName("悬浮球程序路径").setDesc("填写本机悬浮球可执行文件的完整路径。不同电脑的路径可能不同。")
-   .addText(t => t.setPlaceholder("Chronote.exe 或 Chronote 的完整路径").setValue(this.plugin.settings.ballExecutable)
-    .onChange(async v => { this.plugin.settings.ballExecutable = v.trim(); await this.plugin.saveSettings(); }))
-   .addButton(b => b.setButtonText("启动悬浮球").onClick(() => this.plugin.startBall()));
+  new Setting(el).setName("记录位置").setHeading();
   new Setting(el).setName("记录模式").setDesc("选择保存记录的位置。")
    .addDropdown(d => d.addOption("daily", "日志：每天一个文件")
     .addOption("note", "追加到指定笔记")
@@ -1146,12 +1132,21 @@ class FloatingNotesSettingTab extends PluginSettingTab {
     .addText(t => t.setPlaceholder("Chronote/Notes").setValue(this.plugin.settings.newNoteFolderPath)
      .onChange(async v => { this.plugin.settings.newNoteFolderPath = v.trim(); await this.plugin.saveSettings(); }));
   }
+  new Setting(el).setName("桌面悬浮球").setHeading();
+  new Setting(el).setName("随 Obsidian 启动悬浮球").setDesc("打开启用 Chronote 的仓库时启动悬浮球；不会设置系统登录自启动。")
+   .addToggle(t => t.setValue(this.plugin.settings.autoStartBall).onChange(async v => { this.plugin.settings.autoStartBall = v; await this.plugin.saveSettings(); }));
+  new Setting(el).setName("悬浮球程序路径").setDesc("填写本机悬浮球可执行文件的完整路径。不同电脑的路径可能不同。")
+   .addText(t => t.setPlaceholder("Chronote.exe 或 Chronote 的完整路径").setValue(this.plugin.settings.ballExecutable)
+    .onChange(async v => { this.plugin.settings.ballExecutable = v.trim(); await this.plugin.saveSettings(); }))
+   .addButton(b => b.setButtonText("启动悬浮球").onClick(() => this.plugin.startBall()));
+  new Setting(el).setName("窗口").setHeading();
   new Setting(el).setName("窗口置顶").setDesc("将悬浮窗保持在其他窗口上方。")
    .addToggle(t => t.setValue(this.plugin.settings.alwaysOnTop).onChange(async v => { this.plugin.settings.alwaysOnTop = v; await this.plugin.saveSettings(); this.plugin.applyAlwaysOnTop(); }));
   new Setting(el).setName("隐藏标签栏").setDesc("隐藏弹出窗口的标签栏。")
    .addToggle(t => t.setValue(this.plugin.settings.hideTabBar).onChange(async v => { this.plugin.settings.hideTabBar = v; await this.plugin.saveSettings(); this.plugin.applyTabBarSetting(); }));
   new Setting(el).setName("窗口不透明度").addSlider(s => s.setLimits(0.2, 1, 0.05).setValue(this.plugin.settings.opacity).setDynamicTooltip()
    .onChange(async v => { this.plugin.settings.opacity = v; await this.plugin.saveSettings(); this.plugin.applyOpacity(); }));
+  new Setting(el).setName("高级").setHeading();
   new Setting(el).setName("本机快捷键端口").setDesc("默认 51235；更改后请重新启用插件，同时更新外部快捷键命令。")
    .addText(t => t.setValue(String(this.plugin.settings.port)).onChange(async v => { const n = Number(v); if (Number.isInteger(n) && n > 1024 && n < 65536) { this.plugin.settings.port = n; await this.plugin.saveSettings(); } }));
  }
