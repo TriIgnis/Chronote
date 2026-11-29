@@ -1,0 +1,24 @@
+* { box-sizing: border-box; }
+html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: transparent; }
+body { display: grid; place-items: center; user-select: none; }
+button { width: 56px; height: 56px; border: 1px solid rgba(255,255,255,.7); border-radius: 50%; color: white; cursor: grab; display: grid; place-items: center; position: relative; background: linear-gradient(145deg,#8e79ef,#5b3dbb); box-shadow: 0 5px 14px rgba(42,28,100,.34), inset 0 1px 2px rgba(255,255,255,.3); animation: breathe 4.5s ease-in-out infinite; transition: filter 180ms ease; }
+button::before { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 1px solid rgba(170,153,255,.7); opacity: .2; pointer-events: none; animation: glow 4.5s ease-in-out infinite; }
+button:hover { filter: brightness(1.08); }
+button:active { cursor: grabbing; animation-play-state: paused; }
+button:focus-visible { outline: 3px solid #b3a5ff; outline-offset: 3px; }
+svg { width: 30px; height: 30px; pointer-events: none; }
+#dot { display: none; position: absolute; right: 1px; bottom: 1px; width: 12px; height: 12px; border: 2px solid white; border-radius: 50%; background: #e35e62; }
+button[data-state="error"] #dot { display: block; }
+button[data-state="busy"] { opacity: .72; }
+
+@keyframes breathe {
+  0%, 100% { transform: scale(.97); }
+  50% { transform: scale(1.035); }
+}
+@keyframes glow {
+  0%, 100% { transform: scale(.96); opacity: .15; }
+  50% { transform: scale(1.04); opacity: .5; }
+}
+@media (prefers-reduced-motion: reduce) {
+  button, button::before { animation: none; transition: none; }
+}

@@ -1,0 +1,9 @@
+{
+  "id": "chronote",
+  "name": "Chronote",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.7",
+  "description": "悬浮记录工作流和想法，按天归档或保存到指定位置。",
+  "author": "Chronote contributors",
+  "isDesktopOnly": true
+}

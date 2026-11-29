@@ -1,0 +1,64 @@
+# Chronote
+
+Chronote 是 Obsidian 桌面端悬浮记录插件，用于随手记下工作流和想法。基于 [Floating Notes](https://github.com/haotiencheng/obsidian-floating-notes) v1.8.4（提交 `044e07b8bbff71c912efac642bb504f2a3abfd5d`）修改，保留了其悬浮窗口、置顶、窗口位置记忆和本地触发方案。原项目使用 MIT 许可证，版权与许可见 [LICENSE](LICENSE)。
+
+## 桌面常驻悬浮球
+
+Chronote 包含一个独立的桌面悬浮球伴随程序。启动后，悬浮球保持在桌面上方；左键点击打开或隐藏记录窗口，按住拖动可移动，右键可退出。位置会自动记住。记录窗口及笔记仍由当前 Obsidian 仓库的 Chronote 插件提供。
+
+- Windows x64：构建后运行 `dist/desktop/Chronote-win32-x64/Chronote.exe`。如需以后快速启动，可创建开始菜单快捷方式。
+- Ubuntu x64：构建后运行 `dist/desktop/Chronote-linux-x64/Chronote`（在 Linux 上需要有执行权限）。
+
+点击时，如果本机插件没有响应，悬浮球尝试通过 `obsidian://` 启动 Obsidian 并等待插件；需在目标仓库提前安装并启用 Chronote。程序默认连接 `127.0.0.1:51235`；如果插件端口发生变化，请在启动悬浮球前设置环境变量 `CHRONOTE_PORT` 为相同端口。多仓库同时启用插件时，确认端口对应需要写入的仓库。
+
+在 Obsidian 的「设置 → Chronote」中填写悬浮球程序的完整路径，并启用「随 Obsidian 启动悬浮球」后，打开该仓库时会自动启动悬浮球。也可在设置中点击「启动悬浮球」。程序路径保存在仓库插件设置中；如果仓库在不同电脑或系统间同步，需要将路径改为当前机器上的路径。悬浮球会持续运行，直到从右键或系统托盘菜单退出；它不随系统登录自动启动。Linux 桌面环境可能不提供系统托盘；Wayland 对窗口置顶、位置和透明度的支持取决于桌面环境，建议在 Ubuntu 的 X11 会话下使用。Ubuntu 包目前只完成打包，尚未在 Ubuntu 实机验证。
+
+从源码构建桌面程序：
+
+```sh
+cd desktop
+npm ci
+npm run build:win   # 或 npm run build:linux
+```
+
+## 安装
+
+1. 先按下方「从源码构建」生成 `main.js`，然后将 `main.js`、`manifest.json` 和 `styles.css` 复制到 Obsidian 仓库的 `.obsidian/plugins/chronote/` 目录。
+2. 重启 Obsidian，进入「设置 → 第三方插件」，关闭安全模式（如有提示），启用 **Chronote**。
+3. 点击左侧的铅笔图标，或在命令面板执行「Chronote：打开或隐藏悬浮记录」。在「设置 → 快捷键」中可为该命令设置 Obsidian 内快捷键。
+
+需 Obsidian 桌面版 1.5.7 或更新版本。插件声明为仅桌面端。Ubuntu 桌面环境和窗口管理器对置顶、透明度及焦点的支持可能不同，尤其是 Wayland；请在目标环境实际确认。
+
+## 使用
+
+输入内容，点击「保存记录」或按 `Ctrl+Enter`（macOS 为 `⌘+Enter`）。保存成功后显示目标路径；保存失败时保留输入并显示原因。隐藏悬浮窗时输入会保留；关闭窗口或退出 Obsidian 前请先保存。
+
+在「设置 → Chronote」选择记录模式：
+
+- **日志：每天一个文件**：默认写入 `Chronote/Logs/YYYY-MM-DD.md`，每天自动使用新文件。
+- **追加到指定笔记**：输入仓库内路径或点击「选择笔记」搜索已有笔记；目标不存在时自动创建。
+- **每次新建笔记**：默认在 `Chronote/Notes` 下创建以本地日期时间命名的笔记，同一秒重复保存时增加序号。
+
+日志和指定笔记每次以 `## HH:mm:ss` 标题追加记录，不覆盖原有内容。所有路径相对于当前 Obsidian 仓库根目录；可在设置中修改。首次保存时会创建必要的文件夹。Obsidian 的同步和备份设置仍适用。
+
+## Windows / Ubuntu 全局快捷键
+
+Obsidian 内快捷键需要 Obsidian 处于活动状态。需要跨应用使用时，让系统快捷键或启动器运行本机命令。Obsidian 必须已经运行且 Chronote 已启用：
+
+- Windows：运行 `scripts/chronote-toggle.bat`，可通过 AutoHotkey 等工具绑定快捷键。
+- Ubuntu：给 `scripts/chronote-toggle.sh` 执行权限（`chmod +x scripts/chronote-toggle.sh`），在桌面环境的键盘快捷键设置中绑定这个脚本的绝对路径；需安装 `curl`。
+
+脚本调用 `http://127.0.0.1:51235/toggle`。端口可在插件设置中更改；如果启动时端口已占用，插件会自动选择下一个端口并提示，此时请把脚本环境变量 `CHRONOTE_PORT` 设置为实际端口。接口绑定本机，所有使用该计算机的本地程序都可以触发窗口。
+
+也可调用 `obsidian://chronote`，具体如何绑定到系统快捷键由操作系统或启动器决定；协议可能使 Obsidian 主窗口获得焦点。
+
+## 从源码构建
+
+需要 Node.js 和 npm。在项目目录运行：
+
+```sh
+npm ci
+npm run build
+```
+
+将构建生成的 `main.js` 与 `manifest.json`、`styles.css` 放入插件目录。原项目依赖使用 `legacy-peer-deps`，配置已保留在 `.npmrc`。

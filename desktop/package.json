@@ -1,0 +1,17 @@
+{
+  "name": "chronote-ball",
+  "productName": "Chronote Ball",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Desktop floating shortcut for Chronote",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build:win": "electron-packager . Chronote --platform=win32 --arch=x64 --out=../dist/desktop --overwrite --prune=true",
+    "build:linux": "electron-packager . Chronote --platform=linux --arch=x64 --out=../dist/desktop --overwrite --prune=true"
+  },
+  "devDependencies": {
+    "@electron/packager": "^18.3.6",
+    "electron": "^35.7.5"
+  }
+}
