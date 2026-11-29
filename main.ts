@@ -3,9 +3,11 @@ import { CaptureSettings } from "./src/core/types";
 import { migratePluginData, PluginDataStore } from "./src/storage/PluginDataStore";
 import { DraftRecord, DraftStore } from "./src/storage/DraftStore";
 import { createToggleHandler } from "./src/ipc/LocalServer";
+import { vaultIdentity } from "./src/ipc/VaultIdentity";
 import {
 	App,
 	FuzzySuggestModal,
+	FileSystemAdapter,
 	TFile,
 	Notice,
 	Plugin,
@@ -190,6 +192,7 @@ export default class FloatingNotesPlugin extends Plugin {
 	private popoutHidden = false;
 	private pendingOpen = false;
 	private server: http.Server | null = null;
+	private boundPort: number | null = null;
 	private boundsSaveTimer: number | null = null;
 	private boundsListener: (() => void) | null = null;
 	private trySetupTimer: number | null = null;
@@ -679,23 +682,27 @@ export default class FloatingNotesPlugin extends Plugin {
 		this.stopServer();
 		const serverPort = this.settings.port;
 
-		this.server = http.createServer(createToggleHandler(() => serverPort, () => {
+		this.server = http.createServer(createToggleHandler(() => serverPort, () => this.getVaultId(), () => {
 			void this.toggleCapture().catch(error => {
 				console.error("Chronote: failed to toggle capture window", error);
 				new Notice("Chronote：无法打开记录窗口，请查看开发者控制台。");
 			});
 		}));
+		const server = this.server;
 
-		this.server.keepAliveTimeout = 0;
+		server.keepAliveTimeout = 0;
 
-		this.server.listen(serverPort, "127.0.0.1", () => {
+		server.listen(serverPort, "127.0.0.1", () => {
+			if (this.server !== server) return;
+			this.boundPort = serverPort;
 			if (!this.ballStarted && this.settings.autoStartBall && this.settings.ballExecutable.trim()) {
 				this.ballStarted = true;
 				this.startBall();
 			}
 		});
 
-		this.server.on("error", (e: NodeJS.ErrnoException) => {
+		server.on("error", (e: NodeJS.ErrnoException) => {
+			if (this.server !== server) return;
 			if (e.code === "EADDRINUSE") {
 				this.settings.port++;
 				void this.saveSettings();
@@ -711,9 +718,10 @@ export default class FloatingNotesPlugin extends Plugin {
 			}
 		});
 
-		this.server.on("close", () => {
-			if (this.server) {
+		server.on("close", () => {
+			if (this.server === server) {
 				this.server = null;
+				this.boundPort = null;
 				this.serverRetryTimer = window.setTimeout(() => {
 					this.serverRetryTimer = null;
 					this.startServer();
@@ -724,6 +732,7 @@ export default class FloatingNotesPlugin extends Plugin {
 	}
 
 	private stopServer() {
+		this.boundPort = null;
 		if (this.serverRetryTimer !== null) {
 			window.clearTimeout(this.serverRetryTimer);
 			this.serverRetryTimer = null;
@@ -735,17 +744,32 @@ export default class FloatingNotesPlugin extends Plugin {
 		}
 	}
 
+	private getVaultId(): string | null {
+		const adapter = this.app.vault.adapter;
+		return adapter instanceof FileSystemAdapter ? vaultIdentity(adapter.getBasePath(), process.platform) : null;
+	}
+
 	startBall() {
 		const executable = this.settings.ballExecutable.trim();
 		if (!executable) {
 			new Notice("Chronote：请先在设置中填写悬浮球程序路径。");
 			return;
 		}
+		if (this.boundPort === null) {
+			new Notice("Chronote：本机触发服务尚未就绪，无法启动悬浮球。");
+			return;
+		}
+		const vaultId = this.getVaultId();
+		if (!vaultId) {
+			new Notice("Chronote：无法识别当前仓库的位置，未启动悬浮球。");
+			return;
+		}
 		const child = spawn(executable, [], {
 			detached: true,
 			stdio: "ignore",
 			windowsHide: true,
-			env: { ...process.env, CHRONOTE_PORT: String(this.settings.port), ELECTRON_RUN_AS_NODE: undefined },
+			env: { ...process.env, CHRONOTE_PORT: String(this.boundPort), CHRONOTE_VAULT_ID: vaultId,
+				CHRONOTE_VAULT_NAME: this.app.vault.getName(), ELECTRON_RUN_AS_NODE: undefined },
 		});
 		child.on("error", (error) => {
 			this.ballStarted = false;
