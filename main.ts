@@ -1,4 +1,7 @@
-import { CAPTURE_VIEW_TYPE, CaptureView, CaptureSettings } from "./src/capture";
+import { CAPTURE_VIEW_TYPE, CaptureView } from "./src/capture";
+import { CaptureSettings } from "./src/core/types";
+import { migratePluginData, PluginDataStore } from "./src/storage/PluginDataStore";
+import { DraftRecord, DraftStore } from "./src/storage/DraftStore";
 import {
 	App,
 	FuzzySuggestModal,
@@ -174,6 +177,8 @@ interface PopoutWindow extends Window {
 
 export default class FloatingNotesPlugin extends Plugin {
 	settings: FloatingNotesSettings;
+	private dataStore: PluginDataStore;
+	private draftStore: DraftStore;
 	private captureWindow: WorkspaceWindow | null = null;
 	/** The leaf holding the captured note or view. Panels split off this one. */
 	private contentLeaf: WorkspaceLeaf | null = null;
@@ -194,7 +199,7 @@ export default class FloatingNotesPlugin extends Plugin {
 
 	async onload() {
 		await this.loadSettings();
-		this.registerView(CAPTURE_VIEW_TYPE, (leaf) => new CaptureView(leaf, this.app, () => this.settings));
+		this.registerView(CAPTURE_VIEW_TYPE, (leaf) => new CaptureView(leaf, this.app, () => this.settings, this.draftStore));
 		this.addRibbonIcon("pencil", "打开 Chronote", () => { void this.toggleCapture(); });
 
 		this.addCommand({
@@ -330,6 +335,7 @@ export default class FloatingNotesPlugin extends Plugin {
 	}
 
 	onunload() {
+		void this.draftStore?.flush().catch(() => new Notice("Chronote：草稿保存失败，请检查存储空间。"));
 		// A hidden popout is only transparent and unfocusable at the Electron
 		// level. Left that way after unload it would linger as an invisible
 		// always-on-top window that nothing can reach. Make it visible again.
@@ -351,12 +357,21 @@ export default class FloatingNotesPlugin extends Plugin {
 	}
 
 	async loadSettings() {
-		const saved = (await this.loadData()) as Partial<FloatingNotesSettings> | null;
-		this.settings = Object.assign({}, DEFAULT_SETTINGS, saved ?? {});
+		let saved: Partial<FloatingNotesSettings> & { draft?: DraftRecord | null };
+		try {
+			saved = migratePluginData(await this.loadData()) as Partial<FloatingNotesSettings> & { draft?: DraftRecord | null };
+		} catch (error) {
+			new Notice(error instanceof Error ? error.message : "Chronote 数据加载失败");
+			throw error;
+		}
+		const { draft, ...settings } = saved ?? {};
+		this.settings = Object.assign({}, DEFAULT_SETTINGS, settings);
+		this.dataStore = new PluginDataStore({ ...settings, schemaVersion: 1, draft: draft ?? null }, data => this.saveData(data));
+		this.draftStore = new DraftStore(draft?.schemaVersion === 1 ? draft : null, value => this.dataStore.update({ draft: value }));
 	}
 
 	async saveSettings() {
-		await this.saveData(this.settings);
+		await this.dataStore.update({ ...this.settings, schemaVersion: 1 });
 	}
 
 	private clampedOpacity(): number {
@@ -821,6 +836,7 @@ export default class FloatingNotesPlugin extends Plugin {
 
 	private hidePopout() {
 		if (this.popoutBW && !this.popoutBW.isDestroyed() && !this.popoutHidden) {
+			void this.draftStore.flush().catch(() => new Notice("Chronote：草稿保存失败，请重新打开记录窗口重试。"));
 			this.dismissPopoutOverlays();
 			this.popoutBW.setOpacity(0);
 			this.popoutBW.setIgnoreMouseEvents(true);
@@ -883,6 +899,8 @@ export default class FloatingNotesPlugin extends Plugin {
 		this.popoutBW.setIgnoreMouseEvents(false);
 		this.popoutBW.setSkipTaskbar(false);
 		this.popoutBW.focus();
+		const view = this.hostLeaf()?.view;
+		if (view instanceof CaptureView) view.focusEditor();
 		this.popoutHidden = false;
 	}
 

@@ -1,0 +1,71 @@
+import { describe, expect, it, vi } from "vitest";
+import { DraftStore } from "../src/storage/DraftStore";
+
+describe("draft storage", () => {
+ it("debounces changes and persists the latest content", async () => {
+  vi.useFakeTimers();
+  let disk: unknown = null;
+  const store = new DraftStore(null, async draft => { disk = draft; });
+  store.edit("one", "daily", "");
+  store.edit("two", "daily", "");
+  await vi.advanceTimersByTimeAsync(700);
+  expect(disk).toMatchObject({ content: "two", targetMode: "daily", schemaVersion: 1 });
+  vi.useRealTimers();
+ });
+ it("keeps an edited draft when an older archive finishes", async () => {
+  let disk: any = null;
+  const store = new DraftStore(null, async draft => { disk = draft; });
+  store.edit("old", "daily", "");
+  const old = store.current!;
+  store.edit("new", "daily", "");
+  await store.clearIfUnchanged(old);
+  await store.flush();
+  expect(disk.content).toBe("new");
+ });
+ it("assigns a new identity when editing while an archive is pending", async () => {
+  const store = new DraftStore(null, async () => {});
+  store.edit("old", "daily", "");
+  const old = await store.prepareArchive("2026-11-29.md", "12:00:00", "daily");
+  store.edit("new", "daily", "");
+  expect(store.current?.draftId).not.toBe(old.draftId);
+  expect(store.current?.archivePath).toBeUndefined();
+  await store.flush();
+ });
+ it("does not archive a newer draft when it changes during preparation", async () => {
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  const store = new DraftStore(null, async () => { await pending; });
+  store.edit("old", "daily", "");
+  const preparing = store.prepareArchive("2026-11-29.md", "12:00:00", "daily");
+  store.edit("new", "daily", "");
+  release();
+  await expect(preparing).rejects.toThrow("草稿已更改");
+  await store.flush();
+  expect(store.current?.content).toBe("new");
+ });
+ it("retains its draft and reports failure when persistence fails", async () => {
+  const store = new DraftStore(null, async () => { throw new Error("disk full"); });
+  store.edit("important", "daily", "");
+  await expect(store.flush()).rejects.toThrow("disk full");
+  expect(store.current?.content).toBe("important");
+ });
+ it("persists an archive target so a retry after midnight uses the original file", async () => {
+  let disk: any = null;
+  const store = new DraftStore(null, async draft => { disk = draft; });
+  store.edit("before midnight", "daily", "Logs");
+  await store.prepareArchive("Logs/2026-11-29.md", "23:59:59", "daily");
+  const recovered = new DraftStore(disk, async draft => { disk = draft; });
+  const prepared = await recovered.prepareArchive("Logs/2026-11-30.md", "00:01:00", "daily");
+  expect(prepared.archivePath).toBe("Logs/2026-11-29.md");
+  expect(prepared.archiveTime).toBe("23:59:59");
+ });
+ it("retains the draft when clearing an archived entry fails", async () => {
+  let disk: any = null;
+  const store = new DraftStore(null, async draft => { if (!draft) throw new Error("disk full"); disk = draft; });
+  store.edit("important", "daily", "");
+  const draft = await store.prepareArchive("2026-11-29.md", "12:00:00", "daily");
+  await expect(store.clearIfUnchanged(draft)).rejects.toThrow("disk full");
+  expect(store.current?.content).toBe("important");
+  expect(disk.archivePath).toBe("2026-11-29.md");
+ });
+});
