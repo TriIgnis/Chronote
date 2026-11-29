@@ -52,7 +52,10 @@ export class DraftStore {
   if (this.current !== snapshot) return false;
   if (this.timer) { clearTimeout(this.timer); this.timer = null; }
   await this.write(null);
-  if (this.current !== snapshot) return false;
+  if (this.current !== snapshot) {
+   await this.write(this.current);
+   return false;
+  }
   this.current = null;
   this.dirty = false;
   return true;

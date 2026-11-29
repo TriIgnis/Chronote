@@ -43,6 +43,25 @@ describe("draft storage", () => {
   await store.flush();
   expect(store.current?.content).toBe("new");
  });
+ it("restores a newer draft if archive cleanup races with editing", async () => {
+  let disk: DraftRecord | null = null;
+  let release!: () => void;
+  const cleanup = new Promise<void>(resolve => { release = resolve; });
+  let writes = 0;
+  const store = new DraftStore(null, async draft => {
+   writes++;
+   if (draft === null) await cleanup;
+   disk = draft;
+  });
+  store.edit("old", "daily", "");
+  const old = await store.prepareArchive("2026-11-29.md", "12:00:00", "daily");
+  const clearing = store.clearIfUnchanged(old);
+  store.edit("new", "daily", "");
+  release();
+  await clearing;
+  expect(disk?.content).toBe("new");
+  expect(writes).toBeGreaterThan(2);
+ });
  it("retains its draft and reports failure when persistence fails", async () => {
   const store = new DraftStore(null, async () => { throw new Error("disk full"); });
   store.edit("important", "daily", "");
