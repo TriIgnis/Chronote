@@ -15,6 +15,7 @@ export class DraftStore {
  private timer: ReturnType<typeof setTimeout> | null = null;
  private dirty = false;
  onError: (error: unknown) => void = () => {};
+ onSaving: () => void = () => {};
  onSaved: () => void = () => {};
  constructor(initial: DraftRecord | null, private write: (draft: DraftRecord | null) => Promise<void>) {
   this.current = initial;
@@ -32,6 +33,7 @@ export class DraftStore {
   if (this.timer) { clearTimeout(this.timer); this.timer = null; }
   if (!this.dirty) return;
   const snapshot = this.current;
+  this.onSaving();
   await this.write(snapshot);
   if (snapshot === this.current) { this.dirty = false; this.onSaved(); }
  }

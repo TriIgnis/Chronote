@@ -372,6 +372,9 @@ export default class FloatingNotesPlugin extends Plugin {
 
 	async saveSettings() {
 		await this.dataStore.update({ ...this.settings, schemaVersion: 1 });
+		for (const leaf of this.app.workspace.getLeavesOfType(CAPTURE_VIEW_TYPE)) {
+			if (leaf.view instanceof CaptureView) leaf.view.refreshTarget();
+		}
 	}
 
 	private clampedOpacity(): number {

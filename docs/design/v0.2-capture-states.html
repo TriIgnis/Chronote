@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chronote V0.2 状态草图</title>
+<style>
+:root { font-family: "Segoe UI", "Microsoft YaHei", sans-serif; color: #302c2a; background: #eeeae6; }
+body { margin: 0 auto; padding: 32px; max-width: 1200px; } h1 { margin-bottom: 4px; } .intro { color: #716961; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(300px,1fr)); gap: 20px; }
+section { background: #fcfbf9; border: 1px solid #ddd6d0; border-radius: 12px; padding: 22px; min-height: 260px; display: flex; flex-direction: column; gap: 14px; }
+section.dark { background: #252322; border-color: #514b48; color: #eee9e6; } h2 { font-size: 14px; color: #89796f; margin: 0; } .title { font-size: 19px; font-weight: 650; } .target { font-size: 12px; color: #827972; }
+section.dark h2, section.dark .target, section.dark footer { color: #c7bdb7; }
+.editor { flex: 1; border: 1px solid #ddd6d0; background: #f4f1ee; border-radius: 9px; padding: 14px; line-height: 1.6; } .dark .editor { background: #302d2c; border-color: #514b48; }
+footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; color: #756f69; } .error { color: #b74740; } .saved { color: #4c8059; } button { border: 0; border-radius: 6px; padding: 8px 16px; color: white; background: #7455b3; }
+</style>
+</head>
+<body>
+<h1>Chronote V0.2 记录窗口</h1><p class="intro">状态草图；实际界面跟随 Obsidian 主题。输入区域保持主要视觉空间。</p>
+<div class="grid">
+<section><h2>空白 / 默认</h2><div class="title">Chronote</div><div class="target">My Vault · 每日日志 · Chronote/Logs</div><div class="editor">现在在做什么？有什么想法？</div><footer><span>Ctrl / ⌘ + Enter 归档</span><button>归档</button></footer></section>
+<section><h2>正在输入</h2><div class="title">Chronote</div><div class="target">My Vault · 每日日志 · Chronote/Logs</div><div class="editor">今天需要核对实验记录与结果。</div><footer><span>正在编辑…</span><button>归档</button></footer></section>
+<section><h2>草稿已保存</h2><div class="title">Chronote</div><div class="target">My Vault · 每日日志 · Chronote/Logs</div><div class="editor">今天需要核对实验记录与结果。</div><footer><span class="saved">草稿已保存</span><button>归档</button></footer></section>
+<section><h2>归档成功</h2><div class="title">Chronote</div><div class="target">My Vault · 每日日志 · Chronote/Logs</div><div class="editor">现在在做什么？有什么想法？</div><footer><span class="saved">已保存到 Chronote/Logs/2026-11-30.md</span><button>归档</button></footer></section>
+<section><h2>保存失败</h2><div class="title">Chronote</div><div class="target">My Vault · 待完成：Chronote/Logs/2026-11-30.md</div><div class="editor">今天需要核对实验记录与结果。</div><footer><span class="error">归档未完成，可重试。</span><button>完成归档</button></footer></section>
+<section class="dark"><h2>深色主题</h2><div class="title">Chronote</div><div class="target">My Vault · 指定笔记 · Inbox.md</div><div class="editor">随手记录一个想法。</div><footer><span>草稿已保存</span><button>归档</button></footer></section>
+<section><h2>设置分组方向（待实现）</h2><div class="title">Chronote 设置</div><div class="editor">记录位置：每日日志 / 指定笔记 / 每次新建<br><br>桌面：随 Obsidian 启动、悬浮球路径<br><br>窗口：置顶、标签栏、不透明度<br><br>高级：本机通信端口</div></section>
+</div>
+</body>
+</html>

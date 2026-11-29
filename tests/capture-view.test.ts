@@ -30,6 +30,14 @@ describe("capture view drafts", () => {
   expect(view.contentEl.textContent).toContain("已恢复未归档草稿");
   expect(write).not.toHaveBeenCalled();
  });
+ it("updates the displayed destination when settings change", async () => {
+  let selected = { ...settings } as typeof settings | { captureMode: "note"; logFolder: string; targetNote: string; newNoteFolderPath: string };
+  const view = new CaptureView({} as never, app, () => selected, new DraftStore(null, async () => {}));
+  await view.onOpen();
+  selected = { ...settings, captureMode: "note", targetNote: "Work.md" };
+  view.refreshTarget();
+  expect(view.contentEl.textContent).toContain("指定笔记 · Work.md");
+ });
  it("persists edits after the debounce without creating an archive", async () => {
   vi.useFakeTimers();
   let disk: DraftRecord | null = null;
@@ -39,8 +47,27 @@ describe("capture view drafts", () => {
   const editor = view.contentEl.querySelector("textarea")!;
   editor.value = "新的想法";
   editor.dispatchEvent(new Event("input", { bubbles: true }));
+  expect(view.contentEl.querySelector(".chronote-status")?.getAttribute("data-state")).toBe("editing");
   await vi.advanceTimersByTimeAsync(700);
   expect(disk).toMatchObject({ content: "新的想法" });
+  expect(view.contentEl.textContent).toContain("草稿已保存");
+  expect(view.contentEl.querySelector(".chronote-status")?.getAttribute("data-state")).toBe("saved");
+  vi.useRealTimers();
+ });
+ it("shows that a draft write is in progress until it succeeds", async () => {
+  vi.useFakeTimers();
+  let release!: () => void;
+  const write = new Promise<void>(resolve => { release = resolve; });
+  const store = new DraftStore(null, async () => { await write; });
+  const view = new CaptureView({} as never, app, () => settings, store);
+  await view.onOpen();
+  const editor = view.contentEl.querySelector("textarea")!;
+  editor.value = "内容";
+  editor.dispatchEvent(new Event("input", { bubbles: true }));
+  await vi.advanceTimersByTimeAsync(700);
+  expect(view.contentEl.textContent).toContain("正在保存草稿");
+  release();
+  await vi.advanceTimersByTimeAsync(0);
   expect(view.contentEl.textContent).toContain("草稿已保存");
   vi.useRealTimers();
  });
@@ -77,6 +104,7 @@ describe("capture view drafts", () => {
   editor.dispatchEvent(new Event("input", { bubbles: true }));
   view.contentEl.querySelector("button")!.click();
   await vi.waitFor(() => expect(view.contentEl.textContent).toContain("磁盘已满"));
+  expect(view.contentEl.querySelector(".chronote-status")?.getAttribute("data-state")).toBe("error");
   expect(editor.value).toBe("重要的内容");
   expect(disk).toMatchObject({ content: "重要的内容", archivePath: expect.any(String) });
  });
