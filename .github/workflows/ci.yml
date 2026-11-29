@@ -18,3 +18,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - run: node --check desktop/main.js
+      - run: node --check desktop/connection.js
+      - run: node --check desktop/preload.js
+      - run: node --check desktop/ball.js

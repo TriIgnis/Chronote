@@ -60,6 +60,7 @@ Obsidian 内快捷键需要 Obsidian 处于活动状态。需要跨应用使用�
 
 ```sh
 npm ci
+npm test
 npm run build
 ```
 
