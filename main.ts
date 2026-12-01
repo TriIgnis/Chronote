@@ -1,9 +1,10 @@
 import { CAPTURE_VIEW_TYPE, CaptureView } from "./src/capture";
-import { CaptureSettings } from "./src/core/types";
+import { CaptureSettings, CaptureTrigger, CaptureViewSettingsPatch, ScreenBounds } from "./src/core/types";
 import { migratePluginData, PluginDataStore } from "./src/storage/PluginDataStore";
 import { DraftRecord, DraftStore } from "./src/storage/DraftStore";
 import { createToggleHandler } from "./src/ipc/LocalServer";
 import { vaultIdentity } from "./src/ipc/VaultIdentity";
+import { clampBounds, interpolateBounds, windowBoundsAroundAnchor, WorkArea } from "./src/window/WindowBounds";
 import {
 	App,
 	FuzzySuggestModal,
@@ -21,14 +22,14 @@ import {
 } from "obsidian";
 import * as http from "http";
 import { execFile, spawn } from "child_process";
+import { setTimeout as scheduleFrame, clearTimeout as cancelFrame } from "node:timers";
 
 type CaptureMode = "active" | "fixed" | "new" | "daily" | "view";
 
-interface WindowBounds {
-	x: number;
-	y: number;
-	width: number;
-	height: number;
+type WindowBounds = ScreenBounds;
+
+interface ElectronScreen {
+	getDisplayNearestPoint(point: { x: number; y: number }): { workArea: WorkArea };
 }
 
 const LEFT_PANEL_VIEW = "file-explorer";
@@ -48,6 +49,7 @@ interface FloatingNotesSettings extends CaptureSettings {
 	bounds: WindowBounds | null;
 	opacity: number;
 	hideTabBar: boolean;
+	windowMotion?: "system" | "on" | "off";
 	showSidePanel: boolean;
 	disableBackgroundThrottling: boolean;
 	leftPanelOpen: boolean;
@@ -76,6 +78,7 @@ const DEFAULT_SETTINGS: FloatingNotesSettings = {
 	bounds: null,
 	opacity: 1,
 	hideTabBar: false,
+	windowMotion: "system",
 	showSidePanel: false,
 	disableBackgroundThrottling: false,
 	leftPanelOpen: true,
@@ -115,6 +118,7 @@ const OVERLAY_SELECTOR = ".modal-container, .suggestion-container, .menu";
 const OPEN_OVERLAY_SELECTOR = "body > .modal-container, body > .suggestion-container, body > .menu";
 const MIN_PANEL_PERCENT = 8;
 const MAX_PANEL_PERCENT = 50;
+const WINDOW_MOTION_MS = 300;
 
 type DockSide = "left" | "right";
 
@@ -149,9 +153,26 @@ interface ElectronBrowserWindow {
 	setFocusable(focusable: boolean): void;
 	getBounds(): WindowBounds;
 	setBounds(bounds: Partial<WindowBounds>): void;
+	setSize(width: number, height: number): void;
+	getMinimumSize?(): number[];
+	setMinimumSize?(width: number, height: number): void;
+	hide(): void;
+	show(): void;
+	showInactive(): void;
+	isVisible(): boolean;
 	webContents?: { setBackgroundThrottling?(allowed: boolean): void };
-	on(event: "resize" | "move" | "moved", listener: () => void): void;
-	off(event: "resize" | "move" | "moved", listener: () => void): void;
+	on(event: "resize" | "move" | "focus" | "blur", listener: () => void): void;
+	off(event: "resize" | "move" | "focus" | "blur", listener: () => void): void;
+}
+
+function readWindowBounds(bw: ElectronBrowserWindow): WindowBounds {
+	// Obsidian's Electron remote can return getters tied to the popout renderer.
+	const { x, y, width, height } = bw.getBounds();
+	return { x, y, width, height };
+}
+
+export function openingPopoutOpacity(platform: NodeJS.Platform, reduceMotion: boolean, opacity: number): number {
+	return platform === "linux" || reduceMotion ? opacity : 0;
 }
 
 const OBSIDIAN_BUNDLE_ID = "md.obsidian";
@@ -191,6 +212,7 @@ export default class FloatingNotesPlugin extends Plugin {
 	private previousApp: string | null = null;
 	private popoutHidden = false;
 	private pendingOpen = false;
+	private pendingOpenTrigger: CaptureTrigger | null = null;
 	private server: http.Server | null = null;
 	private boundPort: number | null = null;
 	private boundsSaveTimer: number | null = null;
@@ -199,11 +221,28 @@ export default class FloatingNotesPlugin extends Plugin {
 	private serverRetryTimer: number | null = null;
 	private pendingOpenTimer: number | null = null;
 	private queuedToggle = false;
+	private queuedTrigger: CaptureTrigger | null = null;
+	private ballAnchor: ScreenBounds | null = null;
+	private ballWorkArea: WorkArea | null = null;
+	private popoutMotion: "opening" | "closing" | null = null;
+	private reopenAfterClose: { trigger?: CaptureTrigger } | null = null;
+	private motionFrame: NodeJS.Timeout | null = null;
+	private motionToken = 0;
+	private motionResolve: (() => void) | null = null;
+	private steadyBounds: ScreenBounds | null = null;
+	private canMoveToBall = false;
+	private restoreMinimumSize: (() => void) | null = null;
+	private popoutDomCleanup: (() => void) | null = null;
+	private blurHideTimer: NodeJS.Timeout | null = null;
+	private unloaded = false;
 	private ballStarted = false;
 
 	async onload() {
 		await this.loadSettings();
-		this.registerView(CAPTURE_VIEW_TYPE, (leaf) => new CaptureView(leaf, this.app, () => this.settings, this.draftStore));
+		this.registerView(CAPTURE_VIEW_TYPE, (leaf) => new CaptureView(leaf, this.app, () => this.settings, this.draftStore, {
+			updateSettings: patch => this.updateCaptureViewSettings(patch),
+			startBall: () => this.startBall(),
+		}));
 		this.addRibbonIcon("pencil", "打开 Chronote", () => { void this.toggleCapture(); });
 
 		this.addCommand({
@@ -224,8 +263,9 @@ export default class FloatingNotesPlugin extends Plugin {
 		this.registerEvent(
 			this.app.workspace.on("window-open", (win: WorkspaceWindow) => {
 				if (!this.pendingOpen) return;
+				const trigger = this.pendingOpenTrigger;
 				this.clearPendingOpen();
-				this.adoptPopout(win, { restoreBounds: true, focus: true });
+				this.adoptPopout(win, { restoreBounds: true, focus: true, trigger });
 			})
 		);
 
@@ -254,6 +294,7 @@ export default class FloatingNotesPlugin extends Plugin {
 		// Obsidian restores popout windows from the saved layout on startup, before
 		// plugins load. Adopt that window instead of opening a second one.
 		this.app.workspace.onLayoutReady(() => {
+			if (this.unloaded) return;
 			if (!this.captureWindow) {
 				const restored = this.findExistingPopout();
 				if (restored) {
@@ -262,7 +303,9 @@ export default class FloatingNotesPlugin extends Plugin {
 			}
 			if (this.queuedToggle) {
 				this.queuedToggle = false;
-				void this.toggleCapture();
+				const trigger = this.queuedTrigger;
+				this.queuedTrigger = null;
+				this.requestCapture(trigger ?? undefined);
 			}
 		});
 	}
@@ -279,7 +322,161 @@ export default class FloatingNotesPlugin extends Plugin {
 		return found;
 	}
 
-	private adoptPopout(win: WorkspaceWindow, opts: { restoreBounds: boolean; focus: boolean }) {
+	private shouldReduceMotion() {
+		if (this.settings.windowMotion === "off") return true;
+		if (this.settings.windowMotion === "on") return false;
+		return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+	}
+
+	private usesWayland() {
+		return process.platform === "linux" &&
+			(process.env.XDG_SESSION_TYPE === "wayland" || !!process.env.WAYLAND_DISPLAY);
+	}
+
+	private workAreaFor(bounds: ScreenBounds): WorkArea {
+		const center = { x: Math.round(bounds.x + bounds.width / 2), y: Math.round(bounds.y + bounds.height / 2) };
+		try {
+			const electron = require("electron");
+			const electronScreen = (electron.screen ?? electron.remote?.screen) as ElectronScreen;
+			return electronScreen.getDisplayNearestPoint(center).workArea;
+		} catch {
+			if (this.ballWorkArea && bounds === this.ballAnchor) return this.ballWorkArea;
+			const screen = window.screen as Screen & { availLeft?: number; availTop?: number };
+			return { x: screen.availLeft ?? 0, y: screen.availTop ?? 0, width: screen.availWidth, height: screen.availHeight };
+		}
+	}
+
+	private captureView() {
+		const view = this.hostLeaf()?.view;
+		return view instanceof CaptureView ? view : null;
+	}
+
+	private requestCapture(trigger?: CaptureTrigger) {
+		void this.toggleCapture(trigger).catch(error => {
+			console.error("Chronote: failed to toggle capture window", error);
+			new Notice("Chronote：无法打开记录窗口，请查看开发者控制台。");
+		});
+	}
+
+	private captureTrigger(trigger?: CaptureTrigger) {
+		if (trigger?.action === "anchor") {
+			this.rememberAnchor(trigger);
+			return;
+		}
+		this.requestCapture(trigger);
+	}
+
+	private rememberAnchor(trigger: CaptureTrigger) {
+		this.ballAnchor = trigger.anchor;
+		this.ballWorkArea = trigger.workArea ?? null;
+	}
+
+	private boundsMatch(actual: ScreenBounds, expected: ScreenBounds, tolerance = 8) {
+		return Math.abs(actual.x - expected.x) <= tolerance && Math.abs(actual.y - expected.y) <= tolerance &&
+			Math.abs(actual.width - expected.width) <= tolerance && Math.abs(actual.height - expected.height) <= tolerance;
+	}
+
+	private cancelPopoutMotion() {
+		this.motionToken++;
+		if (this.motionFrame !== null) {
+			cancelFrame(this.motionFrame);
+			this.motionFrame = null;
+		}
+		const resolve = this.motionResolve;
+		this.motionResolve = null;
+		this.popoutMotion = null;
+		this.captureView()?.setWindowTransition(null);
+		this.restoreMinimumSize?.();
+		this.restoreMinimumSize = null;
+		resolve?.();
+	}
+
+	private animatePopout(bw: ElectronBrowserWindow, from: ScreenBounds, to: ScreenBounds, moveBounds: boolean) {
+		const opening = this.popoutMotion === "opening";
+		const duration = this.shouldReduceMotion() ? 0 : WINDOW_MOTION_MS;
+		if (duration === 0) return Promise.resolve();
+		this.captureView()?.setWindowTransition(opening ? "opening" : "closing", moveBounds);
+		const startTime = performance.now();
+		return new Promise<void>(resolve => {
+			this.motionResolve = resolve;
+			const frame = () => {
+				const progress = Math.min(1, (performance.now() - startTime) / duration);
+				const eased = opening ? 1 - (1 - progress) ** 3 : progress ** 3;
+				try {
+					if (!this.isPopoutAlive()) return done();
+					if (moveBounds) bw.setBounds(interpolateBounds(from, to, eased));
+					if (process.platform !== "linux") {
+						bw.setOpacity(this.clampedOpacity() * (opening ? eased : 1 - eased));
+					}
+				} catch {
+					return done();
+				}
+				if (progress === 1) done();
+				else this.motionFrame = scheduleFrame(frame, 16);
+			};
+			const done = () => {
+				this.motionFrame = null;
+				this.motionResolve = null;
+				resolve();
+			};
+			frame();
+		});
+	}
+
+	private allowBallSize(bw: ElectronBrowserWindow) {
+		const minimum = bw.getMinimumSize?.();
+		if (!minimum || !bw.setMinimumSize) return;
+		bw.setMinimumSize(1, 1);
+		this.restoreMinimumSize = () => {
+			if (this.isPopoutAlive()) bw.setMinimumSize?.(minimum[0], minimum[1]);
+		};
+	}
+
+	private async showPopoutFrom(anchor: ScreenBounds | null) {
+		const bw = this.popoutBW;
+		if (!bw || bw.isDestroyed()) return;
+		const saved = this.steadyBounds ?? this.settings.bounds ?? { ...readWindowBounds(bw), width: 440, height: 380 };
+		const target = anchor ? windowBoundsAroundAnchor(anchor, saved, this.workAreaFor(anchor))
+			: clampBounds(saved, this.workAreaFor(saved));
+		this.steadyBounds = target;
+		const token = ++this.motionToken;
+		this.popoutMotion = "opening";
+		this.clearFocusReleaseTimer();
+		const reduce = this.shouldReduceMotion();
+		try {
+			bw.setOpacity(openingPopoutOpacity(process.platform, reduce, this.clampedOpacity()));
+			bw.setIgnoreMouseEvents(true);
+			bw.setFocusable(true);
+			this.canMoveToBall = false;
+			const wayland = this.usesWayland();
+			if (anchor && !reduce && !wayland) {
+				this.allowBallSize(bw);
+				bw.setBounds(anchor);
+				this.canMoveToBall = this.boundsMatch(readWindowBounds(bw), anchor);
+			}
+			if (!this.canMoveToBall) {
+				if (wayland) bw.setSize(target.width, target.height);
+				else bw.setBounds(target);
+			}
+			const motion = this.animatePopout(bw, readWindowBounds(bw), target, this.canMoveToBall);
+			if (!bw.isVisible()) bw.showInactive();
+			await motion;
+		} finally {
+			if (token === this.motionToken && this.isPopoutAlive()) {
+				this.cancelPopoutMotion();
+				this.popoutHidden = false;
+				const actual = readWindowBounds(bw);
+				this.steadyBounds = this.boundsMatch(actual, target, 3) ? target : actual;
+				bw.setOpacity(this.clampedOpacity());
+				bw.setIgnoreMouseEvents(false);
+				bw.setSkipTaskbar(false);
+				bw.focus();
+				this.captureView()?.focusEditor();
+			}
+		}
+	}
+
+	private adoptPopout(win: WorkspaceWindow, opts: { restoreBounds: boolean; focus: boolean; trigger?: CaptureTrigger | null }) {
 		this.captureWindow = win;
 		if (this.trySetupTimer !== null) {
 			window.clearTimeout(this.trySetupTimer);
@@ -288,6 +485,7 @@ export default class FloatingNotesPlugin extends Plugin {
 
 		const trySetup = () => {
 			this.trySetupTimer = null;
+			if (this.unloaded || this.captureWindow !== win || win.win.closed) return;
 			const bw = (win.win as PopoutWindow).electronWindow;
 			if (!bw) {
 				this.trySetupTimer = window.setTimeout(trySetup, 200);
@@ -296,6 +494,7 @@ export default class FloatingNotesPlugin extends Plugin {
 			try {
 				this.popoutBW = bw;
 				this.popoutHidden = false;
+				if (opts.trigger) this.rememberAnchor(opts.trigger);
 				bw.setSkipTaskbar(true);
 
 				if (this.settings.alwaysOnTop) {
@@ -309,12 +508,7 @@ export default class FloatingNotesPlugin extends Plugin {
 					});
 				}
 
-				if (opts.restoreBounds) {
-					bw.setBounds(this.settings.bounds ?? { width: 480, height: 540 });
-				}
-
-				bw.setOpacity(this.clampedOpacity());
-				bw.setIgnoreMouseEvents(false);
+				if (opts.restoreBounds && process.platform !== "linux") bw.setOpacity(0);
 
 				this.applyTabBarSetting();
 				this.applyBackgroundThrottling();
@@ -322,41 +516,36 @@ export default class FloatingNotesPlugin extends Plugin {
 
 				this.attachBoundsListener(bw);
 
-				if (opts.focus) bw.focus();
-
-				this.registerDomEvent(win.win.document, "mouseup", () => {
-					this.savePanelWidths();
-				});
-
-				this.installEscapeToHide(win.win);
+				this.installPopoutEvents(win.win, bw);
 				this.markContentViewAsNavigation();
+				if (opts.focus) this.revealPopout(opts.trigger?.anchor ?? null);
+				else {
+					this.steadyBounds = readWindowBounds(bw);
+					bw.setOpacity(this.clampedOpacity());
+				}
 
-			} catch {
-				this.trySetupTimer = window.setTimeout(trySetup, 200);
+			} catch (error) {
+				console.error("Chronote: failed to set up capture window", error);
 			}
 		};
-		this.trySetupTimer = window.setTimeout(trySetup, 100);
+		trySetup();
 	}
 
 	onunload() {
+		this.unloaded = true;
 		void this.draftStore?.flush().catch(() => new Notice("Chronote：草稿保存失败，请检查存储空间。"));
-		// A hidden popout is only transparent and unfocusable at the Electron
-		// level. Left that way after unload it would linger as an invisible
-		// always-on-top window that nothing can reach. Make it visible again.
-		if (this.popoutHidden) this.showPopout();
-		this.clearFocusReleaseTimer();
-		// Hand throttling back to Electron on the way out.
 		this.applyBackgroundThrottling(true);
-		this.removeDockToggles();
-		this.clearPendingOpen();
-		if (this.trySetupTimer !== null) {
-			window.clearTimeout(this.trySetupTimer);
-			this.trySetupTimer = null;
+		const bw = this.popoutBW;
+		if (bw && this.isPopoutAlive()) {
+			this.detachBoundsListener();
+			if (this.steadyBounds) bw.setBounds(this.steadyBounds);
+			bw.setFocusable(true);
+			bw.setIgnoreMouseEvents(false);
+			bw.setSkipTaskbar(false);
+			bw.setOpacity(1);
+			if (!bw.isVisible()) bw.showInactive();
 		}
-		if (this.boundsSaveTimer !== null) {
-			window.clearTimeout(this.boundsSaveTimer);
-			this.boundsSaveTimer = null;
-		}
+		this.resetState();
 		this.stopServer();
 	}
 
@@ -379,6 +568,26 @@ export default class FloatingNotesPlugin extends Plugin {
 		for (const leaf of this.app.workspace.getLeavesOfType(CAPTURE_VIEW_TYPE)) {
 			if (leaf.view instanceof CaptureView) leaf.view.refreshTarget();
 		}
+	}
+
+	private async updateCaptureViewSettings(patch: CaptureViewSettingsPatch) {
+		const previous: CaptureViewSettingsPatch = {};
+		for (const key of Object.keys(patch) as Array<keyof CaptureViewSettingsPatch>) {
+			Object.assign(previous, { [key]: this.settings[key] });
+		}
+		Object.assign(this.settings, patch);
+		try {
+			await this.saveSettings();
+		} catch (error) {
+			Object.assign(this.settings, previous);
+			if ("alwaysOnTop" in patch) this.applyAlwaysOnTop();
+			if ("hideTabBar" in patch) this.applyTabBarSetting();
+			if ("opacity" in patch) this.applyOpacity();
+			throw error;
+		}
+		if ("alwaysOnTop" in patch) this.applyAlwaysOnTop();
+		if ("hideTabBar" in patch) this.applyTabBarSetting();
+		if ("opacity" in patch) this.applyOpacity();
 	}
 
 	private clampedOpacity(): number {
@@ -482,6 +691,7 @@ export default class FloatingNotesPlugin extends Plugin {
 
 	/** Panels are recreated on expand, so their dragged width has to be stored. */
 	private savePanelWidths() {
+		if (this.popoutMotion) return;
 		const doc = this.captureWindow?.win?.document;
 		if (!doc) return;
 		const root = doc.querySelector<HTMLElement>(".workspace-split.mod-root");
@@ -593,6 +803,9 @@ export default class FloatingNotesPlugin extends Plugin {
 		if (!doc) return;
 		this.removeDockToggles();
 		this.markFirstHeader();
+		const leaves = this.popoutLeaves();
+		doc.body.classList.toggle("chronote-card-only", !this.settings.showSidePanel &&
+			leaves.length === 1 && leaves[0].view.getViewType() === CAPTURE_VIEW_TYPE);
 		if (!this.settings.showSidePanel) return;
 
 		for (const side of ["left", "right"] as DockSide[]) {
@@ -674,7 +887,7 @@ export default class FloatingNotesPlugin extends Plugin {
 
 	applyOpacity() {
 		if (!this.popoutBW || this.popoutBW.isDestroyed()) return;
-		if (this.popoutHidden) return;
+		if (this.popoutHidden || this.popoutMotion) return;
 		this.popoutBW.setOpacity(this.clampedOpacity());
 	}
 
@@ -682,12 +895,8 @@ export default class FloatingNotesPlugin extends Plugin {
 		this.stopServer();
 		const serverPort = this.settings.port;
 
-		this.server = http.createServer(createToggleHandler(() => serverPort, () => this.getVaultId(), () => {
-			void this.toggleCapture().catch(error => {
-				console.error("Chronote: failed to toggle capture window", error);
-				new Notice("Chronote：无法打开记录窗口，请查看开发者控制台。");
-			});
-		}));
+		this.server = http.createServer(createToggleHandler(() => serverPort, () => this.getVaultId(),
+			trigger => this.captureTrigger(trigger)));
 		const server = this.server;
 
 		server.keepAliveTimeout = 0;
@@ -752,7 +961,7 @@ export default class FloatingNotesPlugin extends Plugin {
 	startBall() {
 		const executable = this.settings.ballExecutable.trim();
 		if (!executable) {
-			new Notice("Chronote：请先在设置中填写悬浮球程序路径。");
+			new Notice("Chronote：请打开记录弹窗中的设置，填写悬浮球程序路径。");
 			return;
 		}
 		if (this.boundPort === null) {
@@ -802,7 +1011,7 @@ export default class FloatingNotesPlugin extends Plugin {
 	 * pending records and the event's composed path both still show it.
 	 */
 	private maybeHideOnEscape(e: KeyboardEvent, doc: Document) {
-		if (this.popoutHidden) return;
+		if (this.popoutHidden || e.isComposing || e.keyCode === 229 || e.defaultPrevented) return;
 		const isOverlay = (node: EventTarget | Node) =>
 			(node as Node).nodeType === Node.ELEMENT_NODE && (node as Element).matches(OVERLAY_SELECTOR);
 		const fromOverlay = e.composedPath().some(isOverlay);
@@ -813,20 +1022,48 @@ export default class FloatingNotesPlugin extends Plugin {
 		this.hidePopout();
 	}
 
-	/** Popout-side fallback for Escape, in case the event is not re-dispatched. */
-	private installEscapeToHide(win: Window) {
+	private clearBlurHide() {
+		if (this.blurHideTimer === null) return;
+		cancelFrame(this.blurHideTimer);
+		this.blurHideTimer = null;
+	}
+
+	private installPopoutEvents(win: Window, bw: ElectronBrowserWindow) {
 		const doc = win.document;
 		const g = win as Window & typeof globalThis;
-		this.overlayObserver?.disconnect();
+		this.popoutDomCleanup?.();
+		doc.body.classList.add("chronote-capture-popout");
 		const observer = new g.MutationObserver(() => {});
 		observer.observe(doc.body, { childList: true });
 		this.overlayObserver = observer;
-		this.register(() => observer.disconnect());
-
-		this.registerDomEvent(doc, "keydown", (e: KeyboardEvent) => {
-			if (e.key !== "Escape") return;
-			this.maybeHideOnEscape(e, doc);
-		});
+		const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") this.maybeHideOnEscape(e, doc); };
+		const onMouseUp = () => this.savePanelWidths();
+		const onFocus = () => this.clearBlurHide();
+		const onBlur = () => {
+			this.clearBlurHide();
+			if (this.popoutHidden || this.popoutMotion) return;
+			// The same click may also send a toggle from the ball or ribbon.
+			this.blurHideTimer = scheduleFrame(() => {
+				this.blurHideTimer = null;
+				if (this.isPopoutAlive() && !bw.isFocused()) this.hidePopout();
+			}, 150);
+		};
+		doc.addEventListener("keydown", onKey);
+		doc.addEventListener("mouseup", onMouseUp);
+		bw.on("focus", onFocus);
+		bw.on("blur", onBlur);
+		this.popoutDomCleanup = () => {
+			this.clearBlurHide();
+			if (this.isPopoutAlive()) {
+				bw.off("focus", onFocus);
+				bw.off("blur", onBlur);
+			}
+			observer.disconnect();
+			this.overlayObserver = null;
+			doc.removeEventListener("keydown", onKey);
+			doc.removeEventListener("mouseup", onMouseUp);
+			doc.body.classList.remove("chronote-capture-popout", "chronote-card-only");
+		};
 	}
 
 	/**
@@ -852,48 +1089,65 @@ export default class FloatingNotesPlugin extends Plugin {
 		}
 	}
 
-	private hidePopout() {
-		if (this.popoutBW && !this.popoutBW.isDestroyed() && !this.popoutHidden) {
-			void this.draftStore.flush().catch(() => new Notice("Chronote：草稿保存失败，请重新打开记录窗口重试。"));
-			this.dismissPopoutOverlays();
-			this.popoutBW.setOpacity(0);
-			this.popoutBW.setIgnoreMouseEvents(true);
-			this.popoutBW.setSkipTaskbar(true);
-			this.popoutHidden = true;
-			// An invisible window must not keep keyboard focus, or the next
-			// shortcut (e.g. the command palette) lands inside it. Making it
-			// unfocusable drops key status. Defer it past the keyup of the
-			// key that triggered the hide: a key event arriving while the app
-			// has no key window makes AppKit pick the main window and raise
-			// it over whatever the user was using. blur() and focusing the
-			// main window raise it too, so neither is used.
-			const bw = this.popoutBW;
-			// Once the popout stops being the key window, AppKit makes the
-			// main window key and raises it over whatever the user was using.
-			// Hand the foreground back to the app they came from first.
-			let focused = false;
+	private hidePopout(anchor = this.ballAnchor, hasFreshAnchor = false) {
+		const bw = this.popoutBW;
+		if (!bw || bw.isDestroyed() || this.popoutHidden || this.popoutMotion) return;
+		this.clearBlurHide();
+		void this.draftStore.flush().catch(() => new Notice("Chronote：草稿保存失败，请重新打开记录窗口重试。"));
+		this.captureView()?.closeQuickSettings();
+		this.dismissPopoutOverlays();
+		const from = readWindowBounds(bw);
+		this.rememberBounds(this.steadyBounds && this.boundsMatch(this.steadyBounds, from, 3) ? this.steadyBounds : from);
+		this.popoutMotion = "closing";
+		const token = ++this.motionToken;
+		const moveBounds = !!anchor && !this.usesWayland() && !this.shouldReduceMotion() &&
+			(this.canMoveToBall || hasFreshAnchor);
+		if (moveBounds) this.allowBallSize(bw);
+		bw.setIgnoreMouseEvents(true);
+		void this.animatePopout(bw, from, anchor ?? from, moveBounds).then(() => {
+			if (token !== this.motionToken || !this.isPopoutAlive()) return;
 			try {
-				focused = bw.isFocused();
-			} catch {
-				focused = true;
+				this.finishHidePopout(bw);
+				// Keep the full-size rectangle while hidden for Obsidian's workspace.
+				if (moveBounds) bw.setBounds(from);
+			} finally {
+				const reopen = this.reopenAfterClose;
+				this.reopenAfterClose = null;
+				this.cancelPopoutMotion();
+				if (reopen) this.requestCapture(reopen.trigger);
 			}
-			if (focused) {
-				if (this.previousApp && this.previousApp !== OBSIDIAN_BUNDLE_ID) {
-					activateApp(this.previousApp);
-				} else {
-					// The user came from Obsidian itself: give the main window
-					// focus so the next shortcut does not land in the hidden popout.
-					const mainBW = (window as PopoutWindow).electronWindow;
-					if (mainBW && !mainBW.isDestroyed()) mainBW.focus();
-				}
-			}
-			this.previousApp = null;
-			this.clearFocusReleaseTimer();
-			this.focusReleaseTimer = window.setTimeout(() => {
-				this.focusReleaseTimer = null;
-				if (this.popoutHidden && !bw.isDestroyed()) bw.setFocusable(false);
-			}, 300);
+		}).catch(error => {
+			console.error("Chronote: failed to hide capture window", error);
+		});
+	}
+
+	private finishHidePopout(bw: ElectronBrowserWindow) {
+		if (bw.isDestroyed()) return;
+		bw.setOpacity(0);
+		bw.setIgnoreMouseEvents(true);
+		bw.setSkipTaskbar(true);
+		this.popoutHidden = true;
+		let focused = false;
+		try {
+			focused = bw.isFocused();
+		} catch {
+			focused = true;
 		}
+		if (focused) {
+			if (this.previousApp && this.previousApp !== OBSIDIAN_BUNDLE_ID) {
+				activateApp(this.previousApp);
+			} else if (process.platform === "darwin") {
+				const mainBW = (window as PopoutWindow).electronWindow;
+				if (mainBW && !mainBW.isDestroyed()) mainBW.focus();
+			}
+		}
+		bw.hide();
+		this.previousApp = null;
+		this.clearFocusReleaseTimer();
+		this.focusReleaseTimer = window.setTimeout(() => {
+			this.focusReleaseTimer = null;
+			if (this.popoutHidden && !bw.isDestroyed()) bw.setFocusable(false);
+		}, 300);
 	}
 
 	/** Snapshot the frontmost app so hiding can return focus to it. */
@@ -908,18 +1162,11 @@ export default class FloatingNotesPlugin extends Plugin {
 		}
 	}
 
-	private showPopout() {
-		if (!this.popoutBW || this.popoutBW.isDestroyed()) return;
-		void this.rememberPreviousApp();
-		this.clearFocusReleaseTimer();
-		this.popoutBW.setFocusable(true);
-		this.popoutBW.setOpacity(this.clampedOpacity());
-		this.popoutBW.setIgnoreMouseEvents(false);
-		this.popoutBW.setSkipTaskbar(false);
-		this.popoutBW.focus();
-		const view = this.hostLeaf()?.view;
-		if (view instanceof CaptureView) view.focusEditor();
-		this.popoutHidden = false;
+	private revealPopout(anchor: ScreenBounds | null) {
+		void this.showPopoutFrom(anchor).catch(error => {
+			console.error("Chronote: failed to show capture window", error);
+			new Notice("Chronote：无法打开记录窗口，请查看开发者控制台。");
+		});
 	}
 
 	private clearPendingOpen() {
@@ -928,6 +1175,7 @@ export default class FloatingNotesPlugin extends Plugin {
 			this.pendingOpenTimer = null;
 		}
 		this.pendingOpen = false;
+		this.pendingOpenTrigger = null;
 	}
 
 	/**
@@ -947,43 +1195,54 @@ export default class FloatingNotesPlugin extends Plugin {
 
 	private resetState() {
 		this.detachBoundsListener();
+		this.reopenAfterClose = null;
+		this.cancelPopoutMotion();
+		this.popoutDomCleanup?.();
+		this.popoutDomCleanup = null;
+		if (this.trySetupTimer !== null) window.clearTimeout(this.trySetupTimer);
+		this.trySetupTimer = null;
 		this.removeDockToggles();
 		this.captureWindow = null;
 		this.contentLeaf = null;
 		this.clearFocusReleaseTimer();
 		this.popoutBW = null;
 		this.popoutHidden = false;
+		this.steadyBounds = null;
 		this.clearPendingOpen();
+	}
+
+	private rememberBounds(bounds: ScreenBounds) {
+		this.steadyBounds = bounds;
+		if (this.settings.bounds && this.boundsMatch(this.settings.bounds, bounds, 0)) return;
+		this.settings.bounds = bounds;
+		void this.saveSettings().catch(error => console.error("Chronote: failed to save window bounds", error));
 	}
 
 	private attachBoundsListener(bw: ElectronBrowserWindow) {
 		const handler = () => {
+			if (this.popoutHidden || this.popoutMotion) return;
 			if (this.boundsSaveTimer !== null) {
 				window.clearTimeout(this.boundsSaveTimer);
 			}
 			this.boundsSaveTimer = window.setTimeout(() => {
 				this.boundsSaveTimer = null;
 				if (!this.popoutBW || this.popoutBW.isDestroyed()) return;
-				if (this.popoutHidden) return;
-				const b = this.popoutBW.getBounds();
-				this.settings.bounds = { x: b.x, y: b.y, width: b.width, height: b.height };
-				void this.saveSettings();
+				if (this.popoutHidden || this.popoutMotion) return;
+				this.rememberBounds(readWindowBounds(this.popoutBW));
 			}, 400);
 		};
 		this.boundsListener = handler;
 		bw.on("resize", handler);
-		bw.on("moved", handler);
+		bw.on("move", handler);
 	}
 
 	private detachBoundsListener() {
 		if (this.boundsSaveTimer !== null) {
 			window.clearTimeout(this.boundsSaveTimer);
 			this.boundsSaveTimer = null;
-			if (this.popoutBW && this.isPopoutAlive() && !this.popoutHidden) {
+			if (this.popoutBW && this.isPopoutAlive() && !this.popoutHidden && !this.popoutMotion) {
 				try {
-					const b = this.popoutBW.getBounds();
-					this.settings.bounds = { x: b.x, y: b.y, width: b.width, height: b.height };
-					void this.saveSettings();
+					this.rememberBounds(readWindowBounds(this.popoutBW));
 				} catch {
 					/* ignore */
 				}
@@ -992,7 +1251,7 @@ export default class FloatingNotesPlugin extends Plugin {
 		if (this.popoutBW && this.boundsListener && this.isPopoutAlive()) {
 			try {
 				this.popoutBW.off("resize", this.boundsListener);
-				this.popoutBW.off("moved", this.boundsListener);
+				this.popoutBW.off("move", this.boundsListener);
 			} catch {
 				/* ignore */
 			}
@@ -1071,49 +1330,66 @@ export default class FloatingNotesPlugin extends Plugin {
 		}
 	}
 
-	async toggleCapture() {
+	async toggleCapture(trigger?: CaptureTrigger) {
+		if (this.unloaded) return;
 		// A trigger can arrive while Obsidian is still starting up (the local
 		// server is listening before the workspace exists). Run it once ready.
 		if (!this.app.workspace.layoutReady) {
 			this.queuedToggle = true;
+			this.queuedTrigger = trigger ?? null;
 			return;
 		}
 
+		if (this.trySetupTimer !== null) return;
+		this.clearBlurHide();
 		if (this.captureWindow && !this.isPopoutAlive()) {
 			// Closed with the window's close button. Forget it and open a fresh
 			// popout below, instead of acting on the dead one.
 			this.resetState();
 		}
+		if (this.popoutMotion === "closing") this.reopenAfterClose = { trigger };
+		if (this.popoutMotion) return;
+		if (trigger) this.rememberAnchor(trigger);
 
 		if (this.captureWindow) {
 			if (!this.popoutBW) return;
 			if (!this.popoutHidden) {
-				this.hidePopout();
+				this.hidePopout(this.ballAnchor, !!trigger?.anchor);
 			} else {
 				if (this.settings.reapplyOnShow) {
 					const leaf = this.hostLeaf();
 					if (leaf) await this.applyCapture(leaf);
 					this.markContentViewAsNavigation();
 				}
-				this.showPopout();
+				void this.rememberPreviousApp();
+				await this.showPopoutFrom(trigger?.anchor ?? null);
 			}
 			return;
 		}
 
 		if (this.pendingOpen) return;
+		// After a hot reload, views can finish restoring after onLayoutReady.
+		const restored = this.findExistingPopout();
+		if (restored) {
+			this.adoptPopout(restored, { restoreBounds: false, focus: true, trigger });
+			return;
+		}
 		this.pendingOpen = true;
+		this.pendingOpenTrigger = trigger ?? null;
 		// Safety net: if "window-open" never arrives, do not block future toggles.
 		this.pendingOpenTimer = window.setTimeout(() => {
-			this.pendingOpenTimer = null;
-			this.pendingOpen = false;
+			this.clearPendingOpen();
 		}, 5000);
 
 		this.previousApp = await frontmostAppBundleId();
+		if (this.unloaded) return;
 		const leaf = this.app.workspace.getLeaf("window");
 		this.contentLeaf = leaf;
 
 		await this.applyCapture(leaf);
 		this.markContentViewAsNavigation();
+		this.renderDockToggles();
+		if (this.popoutBW && !this.popoutMotion && !this.popoutHidden) this.captureView()?.focusEditor();
 
 		await this.applySidePanelSetting();
 	}
@@ -1156,20 +1432,6 @@ class FloatingNotesSettingTab extends PluginSettingTab {
     .addText(t => t.setPlaceholder("Chronote/Notes").setValue(this.plugin.settings.newNoteFolderPath)
      .onChange(async v => { this.plugin.settings.newNoteFolderPath = v.trim(); await this.plugin.saveSettings(); }));
   }
-  new Setting(el).setName("桌面悬浮球").setHeading();
-  new Setting(el).setName("随 Obsidian 启动悬浮球").setDesc("打开启用 Chronote 的仓库时启动悬浮球；不会设置系统登录自启动。")
-   .addToggle(t => t.setValue(this.plugin.settings.autoStartBall).onChange(async v => { this.plugin.settings.autoStartBall = v; await this.plugin.saveSettings(); }));
-  new Setting(el).setName("悬浮球程序路径").setDesc("填写本机悬浮球可执行文件的完整路径。不同电脑的路径可能不同。")
-   .addText(t => t.setPlaceholder("Chronote.exe 或 Chronote 的完整路径").setValue(this.plugin.settings.ballExecutable)
-    .onChange(async v => { this.plugin.settings.ballExecutable = v.trim(); await this.plugin.saveSettings(); }))
-   .addButton(b => b.setButtonText("启动悬浮球").onClick(() => this.plugin.startBall()));
-  new Setting(el).setName("窗口").setHeading();
-  new Setting(el).setName("窗口置顶").setDesc("将悬浮窗保持在其他窗口上方。")
-   .addToggle(t => t.setValue(this.plugin.settings.alwaysOnTop).onChange(async v => { this.plugin.settings.alwaysOnTop = v; await this.plugin.saveSettings(); this.plugin.applyAlwaysOnTop(); }));
-  new Setting(el).setName("隐藏标签栏").setDesc("隐藏弹出窗口的标签栏。")
-   .addToggle(t => t.setValue(this.plugin.settings.hideTabBar).onChange(async v => { this.plugin.settings.hideTabBar = v; await this.plugin.saveSettings(); this.plugin.applyTabBarSetting(); }));
-  new Setting(el).setName("窗口不透明度").addSlider(s => s.setLimits(0.2, 1, 0.05).setValue(this.plugin.settings.opacity).setDynamicTooltip()
-   .onChange(async v => { this.plugin.settings.opacity = v; await this.plugin.saveSettings(); this.plugin.applyOpacity(); }));
   new Setting(el).setName("高级").setHeading();
   new Setting(el).setName("本机快捷键端口").setDesc("默认 51235；更改后请重新启用插件，同时更新外部快捷键命令。")
    .addText(t => t.setValue(String(this.plugin.settings.port)).onChange(async v => { const n = Number(v); if (Number.isInteger(n) && n > 1024 && n < 65536) { this.plugin.settings.port = n; await this.plugin.saveSettings(); } }));

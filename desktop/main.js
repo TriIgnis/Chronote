@@ -54,7 +54,7 @@ function status(value, message) {
 function makeMenu() {
  return Menu.buildFromTemplate([
   { label: connection.vaultName ? `当前仓库：${connection.vaultName}` : '仓库尚未确定', enabled: false },
-  { label: '打开 / 隐藏记录窗口', click: toggle },
+  { label: '打开 / 隐藏记录窗口', click: () => toggle('tray') },
   { label: '显示悬浮球', click: () => { ball.show(); ball.focus(); } },
   { type: 'separator' },
   { label: '退出 Chronote 悬浮球', click: () => { quitting = true; app.quit(); } }
@@ -74,12 +74,19 @@ function createBall() {
  tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon.png')).resize({width: 24, height: 24}));
  tray.setToolTip(connection.vaultName ? `Chronote：已连接仓库 ${connection.vaultName}` : 'Chronote 悬浮球');
  tray.setContextMenu(makeMenu());
- tray.on('double-click', toggle);
+ tray.on('double-click', () => toggle('tray'));
 }
-function requestToggle() {
+function requestToggle(source, action) {
  return new Promise((resolve, reject) => {
+  const anchor = source === 'tray' && !ball.isVisible() ? null : ball.getBounds();
+  const workArea = anchor ? screen.getDisplayMatching(anchor).workArea : undefined;
+  const body = JSON.stringify({ version: 1, source, anchor, workArea, action });
   const headers = connection.vaultId ? { 'X-Chronote-Vault': connection.vaultId } : {};
-  const req = http.get({ hostname: '127.0.0.1', port: connection.port, path: '/toggle', timeout: 1800, headers }, res => {
+  Object.assign(headers, {
+   'Content-Type': 'application/json',
+   'Content-Length': Buffer.byteLength(body),
+  });
+  const req = http.request({ hostname: '127.0.0.1', port: connection.port, path: '/toggle', method: 'POST', timeout: 1800, headers }, res => {
    res.resume();
    if (res.statusCode === 200) resolve();
    else {
@@ -90,15 +97,16 @@ function requestToggle() {
   });
   req.on('timeout', () => req.destroy(new Error('请求超时')));
   req.on('error', reject);
+  req.end(body);
  });
 }
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-async function toggle() {
+async function toggle(source = 'ball') {
  if (busy) return;
  busy = true;
  try {
   status('busy', '正在打开记录窗口…');
-  try { await requestToggle(); }
+  try { await requestToggle(source); }
   catch (error) {
    if (error.httpStatus) throw error;
    status('busy', '正在启动 Obsidian…');
@@ -106,7 +114,7 @@ async function toggle() {
    let connected = false;
    for (let i = 0; i < 40; i++) {
     await wait(500);
-    try { await requestToggle(); connected = true; break; } catch (error) { if (error.httpStatus) throw error; }
+    try { await requestToggle(source); connected = true; break; } catch (error) { if (error.httpStatus) throw error; }
    }
    if (!connected) throw new Error('请确认 Obsidian 已运行，并在当前仓库启用 Chronote 插件');
   }
@@ -125,8 +133,13 @@ ipcMain.on('move-update', (_event, point) => {
  if (!moving || !ball || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
  ball.setPosition(Math.round(moving.x + point.x - moving.cursorX), Math.round(moving.y + point.y - moving.cursorY));
 });
-ipcMain.on('move-end', () => { moving = null; savePosition(); });
-ipcMain.on('toggle', toggle);
+ipcMain.on('move-end', (_event, dragged) => {
+ moving = null;
+ if (!dragged) return;
+ savePosition();
+ void requestToggle('ball', 'anchor').catch(() => {});
+});
+ipcMain.on('toggle', () => toggle('ball'));
 ipcMain.on('menu', () => { if (ball) makeMenu().popup({ window: ball }); });
 app.on('before-quit', () => { quitting = true; clearTimeout(saveTimer); savePosition(); });
 app.on('window-all-closed', () => { if (quitting) app.quit(); });

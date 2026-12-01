@@ -15,10 +15,21 @@ button.addEventListener('pointerup', event => {
  if (!pointer || pointer.id !== event.pointerId) return;
  const clicked = !pointer.moved;
  pointer = null;
- window.chronote.endMove();
+ window.chronote.endMove(!clicked);
  if (clicked) window.chronote.toggle();
 });
-button.addEventListener('pointercancel', () => { pointer = null; window.chronote.endMove(); });
+function finishInterruptedDrag() {
+ if (!pointer) return;
+ window.chronote.endMove(pointer.moved);
+ pointer = null;
+}
+button.addEventListener('lostpointercapture', finishInterruptedDrag);
+button.addEventListener('pointercancel', finishInterruptedDrag);
 button.addEventListener('click', event => { if (event.detail === 0) window.chronote.toggle(); });
 button.addEventListener('contextmenu', event => { event.preventDefault(); window.chronote.menu(); });
-window.chronote.onStatus((state, message) => { button.dataset.state = state; if (message) button.title = message; });
+window.chronote.onStatus((state, message) => {
+ button.dataset.state = state;
+ if (!message) return;
+ button.title = message;
+ document.getElementById('status').textContent = message;
+});
