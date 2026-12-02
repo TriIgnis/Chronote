@@ -1,7 +1,13 @@
 import { App, ItemView, Notice, WorkspaceLeaf, setIcon } from "obsidian";
+import { Compartment, EditorState } from "@codemirror/state";
+import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
+import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import { EditorView, keymap, placeholder } from "@codemirror/view";
 import { DraftStore } from "./storage/DraftStore";
 import { CaptureViewSettings, CaptureViewSettingsPatch } from "./core/types";
 import { archivePath, localParts, saveEntry } from "./storage/ArchiveService";
+import { inlinePreview } from "./editor/inline-preview";
+import { readOnlyExtension } from "./editor/read-only";
 
 export const CAPTURE_VIEW_TYPE = "chronote-capture";
 
@@ -11,7 +17,8 @@ export interface CaptureViewActions {
 }
 
 export class CaptureView extends ItemView {
- private editor!: HTMLTextAreaElement;
+ private editorView: EditorView | null = null;
+ private readonly readOnlyMode = new Compartment();
  private status!: HTMLElement;
  private target!: HTMLElement;
  private footerTarget!: HTMLElement;
@@ -48,7 +55,13 @@ export class CaptureView extends ItemView {
    if (event.key === "Escape") { event.stopPropagation(); this.toggleQuickSettings(false); this.settingsButton.focus(); }
   });
   this.target = header.createEl("p", { cls: "chronote-target-label" });
-  this.editor = this.card.createEl("textarea", { cls: "chronote-editor", attr: { placeholder: "现在在做什么？有什么想法？", "aria-label": "记录内容" } });
+  const editorHost = this.card.createDiv({ cls: "chronote-editor" });
+  const pendingArchive = !!this.drafts.current?.archivePath;
+  this.editorView = new EditorView({
+   state: this.createEditorState(this.drafts.current?.content ?? "", pendingArchive),
+   parent: editorHost,
+   root: editorHost.ownerDocument,
+  });
   const footer = this.card.createDiv({ cls: "chronote-footer" });
   const footerInfo = footer.createDiv({ cls: "chronote-footer-info" });
   this.status = footerInfo.createEl("span", { cls: "chronote-status", text: "等待输入" });
@@ -60,29 +73,47 @@ export class CaptureView extends ItemView {
   this.button = footerActions.createEl("button", { text: "归档", cls: "mod-cta" });
   this.refreshTarget();
   if (this.drafts.current?.content) {
-   this.editor.value = this.drafts.current.content;
    this.setStatus("saved", this.drafts.current.archivePath ? "上次归档尚未完成，请点击完成归档" : "已恢复未归档草稿");
-   if (this.drafts.current.archivePath) { this.editor.readOnly = true; this.button.setText("完成归档"); }
+   if (this.drafts.current.archivePath) this.button.setText("完成归档");
   }
   this.drafts.onSaved = () => { if (!this.saving) this.setStatus("saved", "草稿已保存"); };
   this.drafts.onSaving = () => { if (!this.saving) this.setStatus("saving", "正在保存草稿…"); };
   this.drafts.onError = error => { this.setStatus("error", `草稿保存失败：${error instanceof Error ? error.message : String(error)}`); };
-  this.registerDomEvent(this.editor, "input", () => {
-   const settings = this.getSettings();
-   const target = settings.captureMode === "note" ? settings.targetNote : settings.captureMode === "new" ? settings.newNoteFolderPath : settings.logFolder;
-   this.drafts.edit(this.editor.value, settings.captureMode, target);
-   this.setStatus("editing", "正在编辑…");
-  });
   this.registerDomEvent(this.button, "click", () => { void this.save(); });
   let composing = false;
-  this.registerDomEvent(this.editor, "compositionstart", () => { composing = true; });
-  this.registerDomEvent(this.editor, "compositionend", () => { composing = false; });
-  this.registerDomEvent(this.editor, "keydown", (event: KeyboardEvent) => {
-   if (!composing && !event.isComposing && event.keyCode !== 229 && !event.repeat && (event.ctrlKey || event.metaKey) && event.key === "Enter") {
+  this.registerDomEvent(editorHost, "compositionstart", () => { composing = true; });
+  this.registerDomEvent(editorHost, "compositionend", () => { composing = false; });
+  this.registerDomEvent(editorHost, "keydown", (event: KeyboardEvent) => {
+   if (!composing && !this.editorView?.compositionStarted && !event.isComposing && event.keyCode !== 229 && !event.repeat && (event.ctrlKey || event.metaKey) && event.key === "Enter") {
     event.preventDefault();
     event.stopPropagation();
     void this.save();
    }
+  }, true);
+ }
+ private createEditorState(doc: string, readOnly: boolean) {
+  return EditorState.create({
+   doc,
+   extensions: [
+    markdown({ base: markdownLanguage }),
+    history(),
+    keymap.of([...defaultKeymap, ...historyKeymap]),
+    inlinePreview(),
+    placeholder("现在在做什么？有什么想法？"),
+    EditorView.lineWrapping,
+    EditorView.contentAttributes.of({
+     "aria-label": "记录内容",
+     "aria-placeholder": "现在在做什么？有什么想法？",
+    }),
+    this.readOnlyMode.of(readOnlyExtension(readOnly)),
+    EditorView.updateListener.of(update => {
+     if (!update.docChanged || update.startState.readOnly) return;
+     const settings = this.getSettings();
+     const target = settings.captureMode === "note" ? settings.targetNote : settings.captureMode === "new" ? settings.newNoteFolderPath : settings.logFolder;
+     this.drafts.edit(update.state.doc.toString(), settings.captureMode, target);
+     this.setStatus("editing", "正在编辑…");
+    }),
+   ],
   });
  }
  private renderQuickSettings() {
@@ -168,6 +199,9 @@ export class CaptureView extends ItemView {
   }
  }
  async onClose() {
+  const editorView = this.editorView;
+  this.editorView = null;
+  editorView?.destroy();
   this.drafts.onSaved = () => {};
   this.drafts.onSaving = () => {};
   this.drafts.onError = () => {};
@@ -184,7 +218,7 @@ export class CaptureView extends ItemView {
   this.target.setText(`${this.vaultApp.vault.getName()} · ${mode}`);
   this.footerTarget?.setText(pending ? `待完成 · ${pending}` : `保存至 ${destination || "/"}`);
  }
- focusEditor() { this.refreshTarget(); if (this.settingsPanel?.hidden !== false) this.editor?.focus({ preventScroll: true }); }
+ focusEditor() { this.refreshTarget(); if (this.settingsPanel?.hidden !== false) this.editorView?.focus(); }
  setWindowTransition(state: "opening" | "closing" | null, nativeBounds = false) {
   this.card?.classList.toggle("is-opening", state === "opening");
   this.card?.classList.toggle("is-closing", state === "closing");
@@ -192,13 +226,24 @@ export class CaptureView extends ItemView {
  }
  closeQuickSettings() { if (this.settingsPanel) this.toggleQuickSettings(false); }
  private setStatus(state: string, text: string) { this.status.dataset.state = state; this.status.setText(text); }
+ private setReadOnly(readOnly: boolean) {
+  this.editorView?.dispatch({ effects: this.readOnlyMode.reconfigure(readOnlyExtension(readOnly)) });
+ }
+ private setEditorContent(content: string) {
+  const editor = this.editorView;
+  if (!editor || editor.state.doc.toString() === content) return;
+  // A different draft has its own undo history.
+  editor.setState(this.createEditorState(content, editor.state.readOnly));
+ }
  private async save() {
   if (this.saving) return;
-  const text = this.editor.value;
-  if (!text.trim()) { this.setStatus("empty", "先输入一些内容吧"); this.editor.focus(); return; }
+  const editor = this.editorView;
+  if (!editor) return;
+  const text = editor.state.doc.toString();
+  if (!text.trim()) { this.setStatus("empty", "先输入一些内容吧"); editor.focus(); return; }
   this.saving = true;
   this.button.disabled = true;
-  this.editor.readOnly = true;
+  this.setReadOnly(true);
   this.setStatus("saving", "正在归档…");
   try {
    if (!this.drafts.current || this.drafts.current.content !== text) {
@@ -213,21 +258,29 @@ export class CaptureView extends ItemView {
    this.refreshTarget();
    const file = await saveEntry(this.vaultApp, snapshot);
    const cleared = await this.drafts.clearIfUnchanged(snapshot);
+   if (this.editorView !== editor) return;
    if (cleared) {
-    if (this.editor.value === text) this.editor.value = "";
+    if (editor.state.doc.toString() === text) this.setEditorContent("");
    this.setStatus("archived", `已归档到 ${file.path}`);
    } else {
-    this.editor.value = this.drafts.current?.content ?? "";
+    this.setEditorContent(this.drafts.current?.content ?? "");
    this.setStatus("archived", `已归档到 ${file.path}，已保留新的草稿`);
    }
-   this.button.setText("归档");
    this.refreshTarget();
-   this.editor.focus();
   } catch (error) {
+   if (this.editorView !== editor) return;
    const reason = error instanceof Error ? error.message : String(error);
-   if (this.drafts.current && this.drafts.current.content !== text) this.editor.value = this.drafts.current.content;
+   if (this.drafts.current && this.drafts.current.content !== text) this.setEditorContent(this.drafts.current.content);
    this.refreshTarget();
    this.setStatus("error", this.drafts.current?.archivePath ? `归档未完成：${reason}。可重试，避免重复记录。` : `保存失败：${reason}`);
-  } finally { this.saving = false; this.button.disabled = false; this.editor.readOnly = !!this.drafts.current?.archivePath; if (this.editor.readOnly) this.button.setText("完成归档"); }
+  } finally {
+   this.saving = false;
+   if (this.editorView === editor) {
+    this.button.disabled = false;
+    this.setReadOnly(!!this.drafts.current?.archivePath);
+    this.button.setText(this.drafts.current?.archivePath ? "完成归档" : "归档");
+   }
+  }
+  if (this.editorView === editor) editor.focus();
  }
 }

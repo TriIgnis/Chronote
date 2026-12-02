@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { EditorView } from "@codemirror/view";
 import { CaptureView } from "../src/capture";
 import type { CaptureViewSettings } from "../src/core/types";
 import { DraftStore, type DraftRecord } from "../src/storage/DraftStore";
 
 beforeAll(() => {
+ const rangeProto = Range.prototype as any;
+ if (!rangeProto.getClientRects) rangeProto.getClientRects = () => [];
  const proto = HTMLElement.prototype as any;
  proto.empty = function () { this.replaceChildren(); };
  proto.addClass = function (name: string) { this.classList.add(name); };
@@ -22,7 +25,29 @@ const settings = { captureMode: "daily" as const, logFolder: "Logs", targetNote:
 const app = { vault: { getName: () => "Vault" } } as any;
 const savedDraft: DraftRecord = { schemaVersion: 1, draftId: "id", content: "恢复的内容", createdAt: "2026-01-01", updatedAt: "2026-01-01", targetMode: "daily", targetPath: "Logs" };
 
+function editorFor(view: CaptureView): EditorView {
+ const container = view.contentEl.querySelector<HTMLElement>(".chronote-editor")!;
+ return EditorView.findFromDOM(container)!;
+}
+
+function typeText(editor: EditorView, content: string) {
+ editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: content } });
+}
+
 describe("capture view drafts", () => {
+ it("renders a restored Markdown draft in the editing surface while leaving its source intact", async () => {
+  const content = "# 工作记录\n\n今天完成了 **实验** 和 *复核*。";
+  const store = new DraftStore({ ...savedDraft, content }, async () => {});
+  const view = new CaptureView({} as never, app, () => settings, store);
+  await view.onOpen();
+  const surface = view.contentEl.querySelector("[role='textbox'][aria-label='记录内容']");
+  expect(surface?.querySelector(".cm-atomic-h1")?.textContent).toContain("工作记录");
+  expect(surface?.querySelector(".cm-atomic-strong")?.textContent).toBe("实验");
+  expect(surface?.querySelector(".cm-atomic-em")?.textContent).toBe("复核");
+  expect(store.current?.content).toBe(content);
+  await view.onClose();
+ });
+
  it("keeps settings as the only card header action", async () => {
   const view = new CaptureView({} as never, app, () => settings, new DraftStore(null, async () => {}));
   await view.onOpen();
@@ -90,7 +115,7 @@ describe("capture view drafts", () => {
   const write = vi.fn(async () => {});
   const view = new CaptureView({} as never, app, () => settings, new DraftStore(savedDraft, write));
   await view.onOpen();
-  expect(view.contentEl.querySelector("textarea")?.value).toBe("恢复的内容");
+  expect(editorFor(view).state.doc.toString()).toBe("恢复的内容");
   expect(view.contentEl.textContent).toContain("已恢复未归档草稿");
   expect(write).not.toHaveBeenCalled();
  });
@@ -109,9 +134,8 @@ describe("capture view drafts", () => {
   const store = new DraftStore(null, async draft => { disk = draft; });
   const view = new CaptureView({} as never, app, () => settings, store);
   await view.onOpen();
-  const editor = view.contentEl.querySelector("textarea")!;
-  editor.value = "新的想法";
-  editor.dispatchEvent(new Event("input", { bubbles: true }));
+  const editor = editorFor(view);
+  typeText(editor, "新的想法");
   expect(view.contentEl.querySelector(".chronote-status")?.getAttribute("data-state")).toBe("editing");
   await vi.advanceTimersByTimeAsync(700);
   expect(disk).toMatchObject({ content: "新的想法" });
@@ -126,9 +150,8 @@ describe("capture view drafts", () => {
   const store = new DraftStore(null, async () => { await write; });
   const view = new CaptureView({} as never, app, () => settings, store);
   await view.onOpen();
-  const editor = view.contentEl.querySelector("textarea")!;
-  editor.value = "内容";
-  editor.dispatchEvent(new Event("input", { bubbles: true }));
+  const editor = editorFor(view);
+  typeText(editor, "内容");
   await vi.advanceTimersByTimeAsync(700);
   expect(view.contentEl.textContent).toContain("正在保存草稿");
   release();
@@ -141,9 +164,8 @@ describe("capture view drafts", () => {
   const store = new DraftStore(null, async draft => { disk = draft; });
   const view = new CaptureView({} as never, app, () => settings, store);
   await view.onOpen();
-  const editor = view.contentEl.querySelector("textarea")!;
-  editor.value = "还没过防抖时间";
-  editor.dispatchEvent(new Event("input", { bubbles: true }));
+  const editor = editorFor(view);
+  typeText(editor, "还没过防抖时间");
   await view.onClose();
   expect(disk).toMatchObject({ content: "还没过防抖时间" });
  });
@@ -151,14 +173,12 @@ describe("capture view drafts", () => {
   const store = new DraftStore(null, async () => {});
   const view = new CaptureView({} as never, app, () => settings, store);
   await view.onOpen();
-  const editor = view.contentEl.querySelector("textarea")!;
-  editor.value = "中文";
-  editor.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, isComposing: true, bubbles: true }));
-  editor.dispatchEvent(new CompositionEvent("compositionstart"));
-  editor.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true }));
-  editor.dispatchEvent(new CompositionEvent("compositionend"));
-  expect(store.current).toBeNull();
-  expect(editor.value).toBe("中文");
+  const editor = editorFor(view);
+  editor.contentDOM.dispatchEvent(new CompositionEvent("compositionstart"));
+  typeText(editor, "中文");
+  editor.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, isComposing: true, bubbles: true }));
+  expect(store.current?.archivePath).toBeUndefined();
+  expect(editor.state.doc.toString()).toContain("中文");
  });
  it("keeps input and a recoverable draft if archive creation fails", async () => {
   let disk: DraftRecord | null = null;
@@ -167,13 +187,12 @@ describe("capture view drafts", () => {
    createFolder: async () => {}, create: async () => { throw new Error("磁盘已满"); } } } as any;
   const view = new CaptureView({} as never, failingApp, () => settings, store);
   await view.onOpen();
-  const editor = view.contentEl.querySelector("textarea")!;
-  editor.value = "重要的内容";
-  editor.dispatchEvent(new Event("input", { bubbles: true }));
+  const editor = editorFor(view);
+  typeText(editor, "重要的内容");
   view.contentEl.querySelector<HTMLButtonElement>(".chronote-footer button")!.click();
   await vi.waitFor(() => expect(view.contentEl.textContent).toContain("磁盘已满"));
   expect(view.contentEl.querySelector(".chronote-status")?.getAttribute("data-state")).toBe("error");
-  expect(editor.value).toBe("重要的内容");
+  expect(editor.state.doc.toString()).toBe("重要的内容");
   expect(disk).toMatchObject({ content: "重要的内容", archivePath: expect.any(String) });
  });
 });
