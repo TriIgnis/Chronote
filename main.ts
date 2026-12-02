@@ -1,8 +1,8 @@
 import { CAPTURE_VIEW_TYPE, CaptureView } from "./src/capture";
-import { CaptureSettings, CaptureTrigger, CaptureViewSettingsPatch, ScreenBounds } from "./src/core/types";
+import { CaptureSettings, CaptureState, CaptureTrigger, CaptureViewSettingsPatch, ScreenBounds } from "./src/core/types";
 import { migratePluginData, PluginDataStore } from "./src/storage/PluginDataStore";
 import { DraftRecord, DraftStore } from "./src/storage/DraftStore";
-import { createToggleHandler } from "./src/ipc/LocalServer";
+import { CaptureStateStream, createToggleHandler } from "./src/ipc/LocalServer";
 import { vaultIdentity } from "./src/ipc/VaultIdentity";
 import { clampBounds, interpolateBounds, windowBoundsAroundAnchor, WorkArea } from "./src/window/WindowBounds";
 import {
@@ -38,6 +38,8 @@ const RIGHT_PANEL_VIEW = "backlink";
 interface FloatingNotesSettings extends CaptureSettings {
 	ballExecutable: string;
 	autoStartBall: boolean;
+	ballBreathing: boolean;
+	ballSnapToEdge: boolean;
 	mode: CaptureMode;
 	fixedNotePath: string;
 	newNoteFolder: string;
@@ -63,6 +65,8 @@ interface FloatingNotesSettings extends CaptureSettings {
 const DEFAULT_SETTINGS: FloatingNotesSettings = {
 	ballExecutable: "",
 	autoStartBall: true,
+	ballBreathing: true,
+	ballSnapToEdge: false,
 	mode: "view",
 	fixedNotePath: "Inbox.md",
 	newNoteFolder: "Inbox",
@@ -225,12 +229,12 @@ export default class FloatingNotesPlugin extends Plugin {
 	private ballAnchor: ScreenBounds | null = null;
 	private ballWorkArea: WorkArea | null = null;
 	private popoutMotion: "opening" | "closing" | null = null;
+	private readonly captureStates = new CaptureStateStream(() => this.captureState());
 	private reopenAfterClose: { trigger?: CaptureTrigger } | null = null;
 	private motionFrame: NodeJS.Timeout | null = null;
 	private motionToken = 0;
 	private motionResolve: (() => void) | null = null;
 	private steadyBounds: ScreenBounds | null = null;
-	private canMoveToBall = false;
 	private restoreMinimumSize: (() => void) | null = null;
 	private popoutDomCleanup: (() => void) | null = null;
 	private blurHideTimer: NodeJS.Timeout | null = null;
@@ -259,6 +263,10 @@ export default class FloatingNotesPlugin extends Plugin {
 
 		this.startServer();
 		this.applyBackgroundThrottling();
+		const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
+		const syncMotionPreference = () => this.captureStates.publish();
+		motionPreference.addEventListener("change", syncMotionPreference);
+		this.register(() => motionPreference.removeEventListener("change", syncMotionPreference));
 
 		this.registerEvent(
 			this.app.workspace.on("window-open", (win: WorkspaceWindow) => {
@@ -358,15 +366,20 @@ export default class FloatingNotesPlugin extends Plugin {
 		});
 	}
 
-	private captureTrigger(trigger?: CaptureTrigger) {
-		if (trigger?.action === "anchor") {
-			this.rememberAnchor(trigger);
-			return;
-		}
-		this.requestCapture(trigger);
+	private captureState(): CaptureState {
+		let visible = false;
+		try { visible = this.isPopoutAlive() && !!this.popoutBW?.isVisible(); }
+		catch { /* The native window may have closed during the query. */ }
+		return {
+			phase: this.popoutMotion ?? (visible && !this.popoutHidden ? "open" : "closed"),
+			duration: this.shouldReduceMotion() ? 0 : WINDOW_MOTION_MS,
+			breathing: this.settings.ballBreathing !== false,
+			snapToEdge: this.settings.ballSnapToEdge === true,
+		};
 	}
 
 	private rememberAnchor(trigger: CaptureTrigger) {
+		if (!trigger.anchor) return;
 		this.ballAnchor = trigger.anchor;
 		this.ballWorkArea = trigger.workArea ?? null;
 	}
@@ -395,7 +408,7 @@ export default class FloatingNotesPlugin extends Plugin {
 		const opening = this.popoutMotion === "opening";
 		const duration = this.shouldReduceMotion() ? 0 : WINDOW_MOTION_MS;
 		if (duration === 0) return Promise.resolve();
-		this.captureView()?.setWindowTransition(opening ? "opening" : "closing", moveBounds);
+		this.captureView()?.setWindowTransition(opening ? "opening" : "closing", moveBounds, duration);
 		const startTime = performance.now();
 		return new Promise<void>(resolve => {
 			this.motionResolve = resolve;
@@ -405,7 +418,7 @@ export default class FloatingNotesPlugin extends Plugin {
 				try {
 					if (!this.isPopoutAlive()) return done();
 					if (moveBounds) bw.setBounds(interpolateBounds(from, to, eased));
-					if (process.platform !== "linux") {
+					if (moveBounds && process.platform !== "linux") {
 						bw.setOpacity(this.clampedOpacity() * (opening ? eased : 1 - eased));
 					}
 				} catch {
@@ -447,24 +460,23 @@ export default class FloatingNotesPlugin extends Plugin {
 			bw.setOpacity(openingPopoutOpacity(process.platform, reduce, this.clampedOpacity()));
 			bw.setIgnoreMouseEvents(true);
 			bw.setFocusable(true);
-			this.canMoveToBall = false;
+			let moveBounds = false;
 			const wayland = this.usesWayland();
 			if (anchor && !reduce && !wayland) {
 				this.allowBallSize(bw);
 				bw.setBounds(anchor);
-				this.canMoveToBall = this.boundsMatch(readWindowBounds(bw), anchor);
+				moveBounds = this.boundsMatch(readWindowBounds(bw), anchor);
 			}
-			if (!this.canMoveToBall) {
+			if (!moveBounds) {
 				if (wayland) bw.setSize(target.width, target.height);
 				else bw.setBounds(target);
+				bw.setOpacity(this.clampedOpacity());
 			}
-			const motion = this.animatePopout(bw, readWindowBounds(bw), target, this.canMoveToBall);
+			const motion = this.animatePopout(bw, readWindowBounds(bw), target, moveBounds);
 			if (!bw.isVisible()) bw.showInactive();
+			this.captureStates.publish();
 			await motion;
-		} finally {
 			if (token === this.motionToken && this.isPopoutAlive()) {
-				this.cancelPopoutMotion();
-				this.popoutHidden = false;
 				const actual = readWindowBounds(bw);
 				this.steadyBounds = this.boundsMatch(actual, target, 3) ? target : actual;
 				bw.setOpacity(this.clampedOpacity());
@@ -472,6 +484,20 @@ export default class FloatingNotesPlugin extends Plugin {
 				bw.setSkipTaskbar(false);
 				bw.focus();
 				this.captureView()?.focusEditor();
+			}
+		} catch (error) {
+			if (token === this.motionToken && this.isPopoutAlive() && bw.isVisible()) {
+				bw.setOpacity(this.clampedOpacity());
+				bw.setIgnoreMouseEvents(false);
+				bw.setSkipTaskbar(false);
+			}
+			throw error;
+		} finally {
+			if (token === this.motionToken) {
+				this.cancelPopoutMotion();
+				try { this.popoutHidden = !this.isPopoutAlive() || !bw.isVisible(); }
+				catch { this.popoutHidden = true; }
+				this.captureStates.publish();
 			}
 		}
 	}
@@ -522,6 +548,7 @@ export default class FloatingNotesPlugin extends Plugin {
 				else {
 					this.steadyBounds = readWindowBounds(bw);
 					bw.setOpacity(this.clampedOpacity());
+				this.captureStates.publish();
 				}
 
 			} catch (error) {
@@ -588,6 +615,7 @@ export default class FloatingNotesPlugin extends Plugin {
 		if ("alwaysOnTop" in patch) this.applyAlwaysOnTop();
 		if ("hideTabBar" in patch) this.applyTabBarSetting();
 		if ("opacity" in patch) this.applyOpacity();
+		if ("ballBreathing" in patch || "ballSnapToEdge" in patch || "windowMotion" in patch) this.captureStates.publish();
 	}
 
 	private clampedOpacity(): number {
@@ -896,7 +924,7 @@ export default class FloatingNotesPlugin extends Plugin {
 		const serverPort = this.settings.port;
 
 		this.server = http.createServer(createToggleHandler(() => serverPort, () => this.getVaultId(),
-			trigger => this.captureTrigger(trigger)));
+			trigger => this.requestCapture(trigger), trigger => this.rememberAnchor(trigger), this.captureStates));
 		const server = this.server;
 
 		server.keepAliveTimeout = 0;
@@ -942,6 +970,7 @@ export default class FloatingNotesPlugin extends Plugin {
 
 	private stopServer() {
 		this.boundPort = null;
+		this.captureStates.close();
 		if (this.serverRetryTimer !== null) {
 			window.clearTimeout(this.serverRetryTimer);
 			this.serverRetryTimer = null;
@@ -1089,7 +1118,7 @@ export default class FloatingNotesPlugin extends Plugin {
 		}
 	}
 
-	private hidePopout(anchor = this.ballAnchor, hasFreshAnchor = false) {
+	private hidePopout(anchor = this.ballAnchor) {
 		const bw = this.popoutBW;
 		if (!bw || bw.isDestroyed() || this.popoutHidden || this.popoutMotion) return;
 		this.clearBlurHide();
@@ -1100,23 +1129,33 @@ export default class FloatingNotesPlugin extends Plugin {
 		this.rememberBounds(this.steadyBounds && this.boundsMatch(this.steadyBounds, from, 3) ? this.steadyBounds : from);
 		this.popoutMotion = "closing";
 		const token = ++this.motionToken;
-		const moveBounds = !!anchor && !this.usesWayland() && !this.shouldReduceMotion() &&
-			(this.canMoveToBall || hasFreshAnchor);
-		if (moveBounds) this.allowBallSize(bw);
-		bw.setIgnoreMouseEvents(true);
-		void this.animatePopout(bw, from, anchor ?? from, moveBounds).then(() => {
-			if (token !== this.motionToken || !this.isPopoutAlive()) return;
+		const moveBounds = !!anchor && !this.usesWayland() && !this.shouldReduceMotion();
+		this.captureStates.publish();
+		void (async () => {
 			try {
+				if (moveBounds) this.allowBallSize(bw);
+				bw.setIgnoreMouseEvents(true);
+				await this.animatePopout(bw, from, anchor ?? from, moveBounds);
+				if (token !== this.motionToken || !this.isPopoutAlive()) return;
 				this.finishHidePopout(bw);
 				// Keep the full-size rectangle while hidden for Obsidian's workspace.
 				if (moveBounds) bw.setBounds(from);
+			} catch (error) {
+				if (token === this.motionToken && this.isPopoutAlive() && !this.popoutHidden) {
+					bw.setOpacity(this.clampedOpacity());
+					bw.setIgnoreMouseEvents(false);
+				}
+				throw error;
 			} finally {
-				const reopen = this.reopenAfterClose;
-				this.reopenAfterClose = null;
-				this.cancelPopoutMotion();
-				if (reopen) this.requestCapture(reopen.trigger);
+				if (token === this.motionToken) {
+					const reopen = this.reopenAfterClose;
+					this.reopenAfterClose = null;
+					this.cancelPopoutMotion();
+					this.captureStates.publish();
+					if (reopen && this.popoutHidden) this.requestCapture(reopen.trigger);
+				}
 			}
-		}).catch(error => {
+		})().catch(error => {
 			console.error("Chronote: failed to hide capture window", error);
 		});
 	}
@@ -1209,6 +1248,7 @@ export default class FloatingNotesPlugin extends Plugin {
 		this.popoutHidden = false;
 		this.steadyBounds = null;
 		this.clearPendingOpen();
+		this.captureStates.publish();
 	}
 
 	private rememberBounds(bounds: ScreenBounds) {
@@ -1354,7 +1394,7 @@ export default class FloatingNotesPlugin extends Plugin {
 		if (this.captureWindow) {
 			if (!this.popoutBW) return;
 			if (!this.popoutHidden) {
-				this.hidePopout(this.ballAnchor, !!trigger?.anchor);
+				this.hidePopout();
 			} else {
 				if (this.settings.reapplyOnShow) {
 					const leaf = this.hostLeaf();

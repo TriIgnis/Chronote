@@ -1,7 +1,7 @@
 {
   "name": "chronote-ball",
   "productName": "Chronote Ball",
-  "version": "0.1.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Desktop floating shortcut for Chronote",
   "main": "main.js",

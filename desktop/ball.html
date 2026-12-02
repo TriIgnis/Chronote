@@ -8,8 +8,14 @@
  <link rel="stylesheet" href="ball.css">
 </head>
 <body>
- <button id="ball" type="button" aria-label="打开或隐藏 Chronote 记录窗口" title="Chronote：点击记录，拖动移动，右键菜单">
-  <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="7" y="4.5" width="18" height="23" rx="3.5" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M11 12h10M11 17h10M11 22h7" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
+ <button id="ball" type="button" autofocus data-phase="closed" data-connection="idle" data-breathing="true" aria-expanded="false" aria-label="打开或隐藏 Chronote 记录窗口" title="Chronote：点击记录，拖动移动，右键菜单">
+  <span class="ball-surface" aria-hidden="true"></span>
+  <span class="ball-ring" aria-hidden="true"></span>
+  <span class="ball-spinner" aria-hidden="true"></span>
+  <span class="ball-icon" aria-hidden="true">
+   <svg class="ball-document" viewBox="0 0 32 32" fill="none"><rect x="7" y="4.5" width="18" height="23" rx="3.5"/><path d="M11 12h10M11 17h10M11 22h7"/></svg>
+   <svg class="ball-edit" viewBox="0 0 32 32" fill="none"><path d="M24 17v7a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V11a3 3 0 0 1 3-3h9"/><path d="m13 19 1-5L24 4l4 4-10 10-5 1Z"/></svg>
+  </span>
   <span id="dot" aria-hidden="true"></span>
  </button>
  <span id="status" class="visually-hidden" role="status"></span>

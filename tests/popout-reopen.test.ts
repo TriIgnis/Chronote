@@ -49,6 +49,12 @@ describe("reopening the capture popout", () => {
 
  it("reopens after a ball click received during the close animation", async () => {
   const { plugin, nativeWindow } = openPopout();
+  const phases: Array<[string, number]> = [];
+  const states = plugin["captureStates"];
+  vi.spyOn(states, "publish").mockImplementation(() => {
+   const { phase, duration } = plugin["captureState"]();
+   phases.push([phase, duration]);
+  });
   let finishClosing!: () => void;
   const closing = new Promise<void>(resolve => { finishClosing = resolve; });
   vi.spyOn(plugin, "animatePopout" as never)
@@ -59,9 +65,40 @@ describe("reopening the capture popout", () => {
   await plugin.toggleCapture(trigger);
   finishClosing();
   await closing;
-  await vi.waitFor(() => expect(nativeWindow.isVisible()).toBe(true));
+  await vi.waitFor(() => expect(phases).toEqual([["closing", 0], ["closed", 0], ["opening", 0], ["open", 0]]));
+  expect(nativeWindow.isVisible()).toBe(true);
   expect(plugin["popoutHidden"]).toBe(false);
   expect(plugin["popoutMotion"]).toBeNull();
+ });
+
+ it("publishes the settled window state when a close is interrupted by a native failure", async () => {
+  const { plugin, nativeWindow } = openPopout();
+  plugin.settings.windowMotion = "on";
+  vi.spyOn(plugin, "animatePopout" as never).mockRejectedValueOnce(new Error("native failure") as never);
+  const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+  const input = vi.spyOn(nativeWindow, "setIgnoreMouseEvents");
+  const phases: Array<[string, number]> = [];
+  vi.spyOn(plugin["captureStates"], "publish").mockImplementation(() => {
+   const { phase, duration } = plugin["captureState"]();
+   phases.push([phase, duration]);
+  });
+  try {
+   await plugin.toggleCapture(trigger);
+   await vi.waitFor(() => expect(phases).toEqual([["closing", 300], ["open", 300]]));
+   expect(nativeWindow.isVisible()).toBe(true);
+   expect(input).toHaveBeenLastCalledWith(false);
+  } finally { consoleError.mockRestore(); }
+ });
+
+ it("reports closed if the native window cannot be shown and allows a retry", async () => {
+  const { plugin, nativeWindow } = openPopout();
+  await plugin.toggleCapture(trigger);
+  await vi.waitFor(() => expect(plugin["captureState"]().phase).toBe("closed"));
+  vi.spyOn(nativeWindow, "showInactive").mockImplementationOnce(() => { throw new Error("show failed"); });
+  await expect(plugin.toggleCapture(trigger)).rejects.toThrow("show failed");
+  expect(plugin["captureState"]().phase).toBe("closed");
+  await plugin.toggleCapture(trigger);
+  expect(plugin["captureState"]().phase).toBe("open");
  });
 
  it("can reopen and hide again after the source of saved Electron bounds disappears", async () => {

@@ -110,6 +110,7 @@ body.chronote-capture-popout:not(.floating-notes-no-tabs):not(.floating-notes-do
 	--chronote-tint: color-mix(in srgb, #e8b77d 16%, var(--chronote-paper));
 	--chronote-enter: cubic-bezier(.215, .61, .355, 1);
 	--chronote-exit: cubic-bezier(.55, .055, .675, .19);
+	--chronote-window-duration: 300ms;
 	display: flex;
 	min-height: 0;
 	height: 100%;
@@ -262,12 +263,12 @@ body.chronote-card-only .chronote-heading-actions {
 .chronote-footer button.mod-cta:hover:not(:disabled) { background: var(--chronote-button-hover); }
 .chronote-card button, .chronote-editor { transition: background-color 150ms, color 150ms, border-color 150ms, transform 150ms; }
 
-.chronote-card.is-opening:not(.has-native-motion) { animation: chronote-enter 280ms var(--chronote-enter) both; }
-.chronote-card.is-closing:not(.has-native-motion) { animation: chronote-exit 295ms var(--chronote-exit) both; }
-.chronote-card.is-opening.has-native-motion > :not(.chronote-settings-panel) { animation: chronote-content-in 250ms 35ms var(--chronote-enter) both; }
-.chronote-card.is-closing.has-native-motion > :not(.chronote-settings-panel) { animation: chronote-content-out 180ms var(--chronote-exit) both; }
-.chronote-card.is-opening.has-native-motion { animation: chronote-round-in 295ms var(--chronote-enter) both; }
-.chronote-card.is-closing.has-native-motion { animation: chronote-round-out 295ms var(--chronote-exit) both; }
+.chronote-card.is-opening:not(.has-native-motion) { animation: chronote-enter var(--chronote-window-duration) var(--chronote-enter) both; }
+.chronote-card.is-closing:not(.has-native-motion) { animation: chronote-exit var(--chronote-window-duration) var(--chronote-exit) both; }
+.chronote-card.is-opening.has-native-motion > :not(.chronote-settings-panel) { animation: chronote-content-in calc(var(--chronote-window-duration) * .84) calc(var(--chronote-window-duration) * .12) var(--chronote-enter) both; }
+.chronote-card.is-closing.has-native-motion > :not(.chronote-settings-panel) { animation: chronote-content-out calc(var(--chronote-window-duration) * .6) var(--chronote-exit) both; }
+.chronote-card.is-opening.has-native-motion { animation: chronote-round-in var(--chronote-window-duration) var(--chronote-enter) both; }
+.chronote-card.is-closing.has-native-motion { animation: chronote-round-out var(--chronote-window-duration) var(--chronote-exit) both; }
 @keyframes chronote-enter { from { opacity: 0; transform: translateY(7px) scale(.97); } }
 @keyframes chronote-exit { to { opacity: 0; transform: translateY(7px) scale(.97); } }
 @keyframes chronote-content-in { from { opacity: 0; } }

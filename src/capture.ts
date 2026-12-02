@@ -123,6 +123,8 @@ export class CaptureView extends ItemView {
   const ballSection = panel.createDiv({ cls: "chronote-settings-section" });
   ballSection.createEl("h3", { text: "桌面悬浮球" });
   this.addToggle(ballSection, "随 Obsidian 启动悬浮球", settings.autoStartBall, value => this.persistSettings({ autoStartBall: value }));
+  this.addToggle(ballSection, "悬浮球呼吸", settings.ballBreathing ?? true, value => this.persistSettings({ ballBreathing: value }));
+  this.addToggle(ballSection, "悬浮球边缘吸附", settings.ballSnapToEdge ?? false, value => this.persistSettings({ ballSnapToEdge: value }));
   const pathLabel = ballSection.createEl("label", { cls: "chronote-setting-field" });
   pathLabel.createEl("span", { text: "悬浮球程序路径" });
   const pathRow = pathLabel.createDiv({ cls: "chronote-setting-path" });
@@ -168,6 +170,8 @@ export class CaptureView extends ItemView {
   const settings = this.getSettings();
   const values: Array<[string, boolean]> = [
    ["随 Obsidian 启动悬浮球", settings.autoStartBall],
+   ["悬浮球呼吸", settings.ballBreathing ?? true],
+   ["悬浮球边缘吸附", settings.ballSnapToEdge ?? false],
    ["窗口置顶", settings.alwaysOnTop],
    ["隐藏标签栏", settings.hideTabBar],
   ];
@@ -219,7 +223,8 @@ export class CaptureView extends ItemView {
   this.footerTarget?.setText(pending ? `待完成 · ${pending}` : `保存至 ${destination || "/"}`);
  }
  focusEditor() { this.refreshTarget(); if (this.settingsPanel?.hidden !== false) this.editorView?.focus(); }
- setWindowTransition(state: "opening" | "closing" | null, nativeBounds = false) {
+ setWindowTransition(state: "opening" | "closing" | null, nativeBounds = false, duration = 300) {
+  if (state) this.card?.style.setProperty("--chronote-window-duration", `${duration}ms`);
   this.card?.classList.toggle("is-opening", state === "opening");
   this.card?.classList.toggle("is-closing", state === "closing");
   this.card?.classList.toggle("has-native-motion", state !== null && nativeBounds);

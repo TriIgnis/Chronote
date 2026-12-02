@@ -1,35 +1,49 @@
 const button = document.getElementById('ball');
+const statusLabel = document.getElementById('status');
+const DRAG_THRESHOLD = 4;
 let pointer = null;
 button.addEventListener('pointerdown', event => {
- if (event.button !== 0) return;
- pointer = { id: event.pointerId, x: event.screenX, y: event.screenY, moved: false };
+ if (event.button !== 0 || pointer) return;
  button.setPointerCapture(event.pointerId);
+ pointer = { id: event.pointerId, x: event.screenX, y: event.screenY, moved: false };
+ button.dataset.gesture = 'pressed';
  window.chronote.startMove({ x: event.screenX, y: event.screenY });
 });
-button.addEventListener('pointermove', event => {
+function updatePosition(event) {
  if (!pointer || pointer.id !== event.pointerId) return;
- if (Math.hypot(event.screenX - pointer.x, event.screenY - pointer.y) > 4) pointer.moved = true;
- if (pointer.moved) window.chronote.move({ x: event.screenX, y: event.screenY });
-});
+ pointer.moved ||= Math.hypot(event.screenX - pointer.x, event.screenY - pointer.y) > DRAG_THRESHOLD;
+ if (!pointer.moved) return;
+ button.dataset.gesture = 'dragging';
+ window.chronote.move({ x: event.screenX, y: event.screenY });
+}
+button.addEventListener('pointermove', updatePosition);
 button.addEventListener('pointerup', event => {
  if (!pointer || pointer.id !== event.pointerId) return;
+ updatePosition(event);
  const clicked = !pointer.moved;
- pointer = null;
- window.chronote.endMove(!clicked);
+ finishInterruptedDrag(event);
  if (clicked) window.chronote.toggle();
 });
-function finishInterruptedDrag() {
- if (!pointer) return;
+function finishInterruptedDrag(event) {
+ if (!pointer || pointer.id !== event.pointerId) return;
  window.chronote.endMove(pointer.moved);
  pointer = null;
+ delete button.dataset.gesture;
 }
 button.addEventListener('lostpointercapture', finishInterruptedDrag);
 button.addEventListener('pointercancel', finishInterruptedDrag);
 button.addEventListener('click', event => { if (event.detail === 0) window.chronote.toggle(); });
 button.addEventListener('contextmenu', event => { event.preventDefault(); window.chronote.menu(); });
 window.chronote.onStatus((state, message) => {
- button.dataset.state = state;
+ button.dataset.connection = state;
  if (!message) return;
  button.title = message;
- document.getElementById('status').textContent = message;
+ statusLabel.textContent = message;
+});
+window.chronote.onCaptureState(({ phase, duration, breathing }) => {
+ button.dataset.phase = phase;
+ button.dataset.breathing = String(breathing);
+ button.dataset.motion = duration === 0 ? 'off' : 'on';
+ button.style.setProperty('--window-duration', `${duration}ms`);
+ button.setAttribute('aria-expanded', String(phase === 'opening' || phase === 'open'));
 });
