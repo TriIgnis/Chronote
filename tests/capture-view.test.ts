@@ -90,12 +90,17 @@ describe("capture view drafts", () => {
   opacity.value = "0.7";
   opacity.dispatchEvent(new Event("input", { bubbles: true }));
   opacity.dispatchEvent(new Event("change", { bubbles: true }));
+  const autoHide = view.contentEl.querySelector<HTMLInputElement>("[aria-label='归档后自动收起']")!;
+  expect(autoHide.checked).toBe(false);
+  autoHide.checked = true;
+  autoHide.dispatchEvent(new Event("change", { bubbles: true }));
   const motion = view.contentEl.querySelector<HTMLSelectElement>("[aria-label='窗口动效']")!;
   expect(motion.value).toBe("system");
   motion.value = "off";
   motion.dispatchEvent(new Event("change", { bubbles: true }));
   expect(updateSettings.mock.calls.map(([patch]) => patch)).toEqual([
-   { autoStartBall: false }, { ballExecutable: "D:/Apps/Chronote.exe" }, { alwaysOnTop: false }, { opacity: 0.7 }, { windowMotion: "off" },
+   { autoStartBall: false }, { ballExecutable: "D:/Apps/Chronote.exe" }, { alwaysOnTop: false },
+   { opacity: 0.7 }, { autoHideAfterArchive: true }, { windowMotion: "off" },
   ]);
   expect(startBall).toHaveBeenCalledOnce();
  });
@@ -176,16 +181,69 @@ describe("capture view drafts", () => {
   const editor = editorFor(view);
   editor.contentDOM.dispatchEvent(new CompositionEvent("compositionstart"));
   typeText(editor, "中文");
-  editor.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, isComposing: true, bubbles: true }));
+  for (const isComposing of [true, false]) {
+   const event = new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, isComposing, cancelable: true });
+   Object.defineProperty(event, "target", { value: editor.contentDOM });
+   view.scope?.handle(event);
+   expect(event.defaultPrevented).toBe(false);
+  }
   expect(store.current?.archivePath).toBeUndefined();
   expect(editor.state.doc.toString()).toContain("中文");
+  await view.onClose();
  });
- it("keeps input and a recoverable draft if archive creation fails", async () => {
+ it.each([
+  { trigger: "button", autoHideAfterArchive: undefined, shouldHide: false },
+  { trigger: "button", autoHideAfterArchive: false, shouldHide: false },
+  { trigger: "button", autoHideAfterArchive: true, shouldHide: true },
+  { trigger: "Ctrl+Enter", autoHideAfterArchive: true, shouldHide: true },
+  { trigger: "Cmd+Enter", autoHideAfterArchive: true, shouldHide: true },
+ ])("handles archive via $trigger with auto hide set to $autoHideAfterArchive", async ({ trigger, autoHideAfterArchive, shouldHide }) => {
+  const create = vi.fn(async (path: string, _content: string) => ({ path }));
+  const vaultApp = { vault: { getName: () => "Vault", getAbstractFileByPath: () => null, create } } as any;
+  let finishCleanup!: () => void;
+  const cleaning = new Promise<void>(resolve => { finishCleanup = resolve; });
+  const write = vi.fn(async (draft: DraftRecord | null) => { if (draft === null) await cleaning; });
+  const store = new DraftStore(savedDraft, write);
+  const hidePopout = vi.fn(() => true);
+  const view = new CaptureView({} as never, vaultApp, () => ({
+   ...settings, captureMode: "note", autoHideAfterArchive,
+  }), store, { updateSettings: async () => {}, startBall: () => {}, hidePopout });
+  await view.onOpen();
+  const editor = editorFor(view);
+  const button = view.contentEl.querySelector<HTMLButtonElement>(".chronote-footer button")!;
+  try {
+   if (trigger === "button") button.click();
+   else {
+    // Obsidian's view scope handles the shortcut before DOM keydown listeners.
+    const event = new KeyboardEvent("keydown", {
+     key: "Enter", ctrlKey: trigger === "Ctrl+Enter", metaKey: trigger === "Cmd+Enter", cancelable: true,
+    });
+    Object.defineProperty(event, "target", { value: editor.contentDOM });
+    view.scope?.handle(event);
+    expect(event.defaultPrevented).toBe(true);
+   }
+   await vi.waitFor(() => expect(write).toHaveBeenCalledWith(null));
+   expect(create).toHaveBeenCalledWith("Inbox.md", expect.stringContaining(savedDraft.content));
+   expect(hidePopout).not.toHaveBeenCalled();
+   finishCleanup();
+   await vi.waitFor(() => expect(button.disabled).toBe(false));
+   expect(store.current).toBeNull();
+   expect(editor.state.doc.toString()).toBe("");
+   expect(hidePopout).toHaveBeenCalledTimes(shouldHide ? 1 : 0);
+  } finally {
+   finishCleanup();
+   await view.onClose();
+  }
+ });
+ it("keeps input and a recoverable draft open if archive creation fails", async () => {
   let disk: DraftRecord | null = null;
   const store = new DraftStore(null, async draft => { disk = draft; });
   const failingApp = { vault: { getName: () => "Vault", getAbstractFileByPath: () => null,
    createFolder: async () => {}, create: async () => { throw new Error("磁盘已满"); } } } as any;
-  const view = new CaptureView({} as never, failingApp, () => settings, store);
+  const hidePopout = vi.fn(() => true);
+  const view = new CaptureView({} as never, failingApp, () => ({ ...settings, autoHideAfterArchive: true }), store, {
+   updateSettings: async () => {}, startBall: () => {}, hidePopout,
+  });
   await view.onOpen();
   const editor = editorFor(view);
   typeText(editor, "重要的内容");
@@ -194,5 +252,6 @@ describe("capture view drafts", () => {
   expect(view.contentEl.querySelector(".chronote-status")?.getAttribute("data-state")).toBe("error");
   expect(editor.state.doc.toString()).toBe("重要的内容");
   expect(disk).toMatchObject({ content: "重要的内容", archivePath: expect.any(String) });
+  expect(hidePopout).not.toHaveBeenCalled();
  });
 });

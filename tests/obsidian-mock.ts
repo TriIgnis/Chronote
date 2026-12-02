@@ -3,8 +3,24 @@ export class TFolder { path = ""; }
 export class Plugin {}
 export class PluginSettingTab {}
 export class FuzzySuggestModal {}
+export class Scope {
+ private handlers = new Map<string, (event: KeyboardEvent) => unknown>();
+ constructor(private parent?: Scope) {}
+ register(modifiers: string[], key: string, callback: (event: KeyboardEvent) => unknown) {
+  this.handlers.set([...modifiers, key].join("+"), callback);
+ }
+ handle(event: KeyboardEvent) {
+  const key = [event.ctrlKey && "Ctrl", event.metaKey && "Meta", event.key].filter(Boolean).join("+");
+  const callback = this.handlers.get(key);
+  if (callback?.(event) === false) {
+   event.preventDefault();
+   event.stopPropagation();
+  } else this.parent?.handle(event);
+ }
+}
 export class ItemView {
  contentEl = document.createElement("div");
+ scope: Scope | null = null;
  registerDomEvent(element: HTMLElement, type: string, listener: EventListener) { element.addEventListener(type, listener); }
 }
 export class Notice { constructor(_message: string) {} }

@@ -1,4 +1,4 @@
-import { App, ItemView, Notice, WorkspaceLeaf, setIcon } from "obsidian";
+import { App, ItemView, Notice, Scope, WorkspaceLeaf, setIcon } from "obsidian";
 import { Compartment, EditorState } from "@codemirror/state";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
@@ -10,10 +10,12 @@ import { inlinePreview } from "./editor/inline-preview";
 import { readOnlyExtension } from "./editor/read-only";
 
 export const CAPTURE_VIEW_TYPE = "chronote-capture";
+const AUTO_HIDE_LABEL = "归档后自动收起";
 
 export interface CaptureViewActions {
  updateSettings(patch: CaptureViewSettingsPatch): Promise<void>;
  startBall(): void;
+ hidePopout?(view: CaptureView): boolean;
 }
 
 export class CaptureView extends ItemView {
@@ -83,13 +85,17 @@ export class CaptureView extends ItemView {
   let composing = false;
   this.registerDomEvent(editorHost, "compositionstart", () => { composing = true; });
   this.registerDomEvent(editorHost, "compositionend", () => { composing = false; });
-  this.registerDomEvent(editorHost, "keydown", (event: KeyboardEvent) => {
-   if (!composing && !this.editorView?.compositionStarted && !event.isComposing && event.keyCode !== 229 && !event.repeat && (event.ctrlKey || event.metaKey) && event.key === "Enter") {
-    event.preventDefault();
-    event.stopPropagation();
-    void this.save();
-   }
-  }, true);
+  // Obsidian resolves its own Ctrl/Cmd+Enter binding before editor DOM listeners.
+  this.scope = new Scope(this.vaultApp.scope);
+  const archiveOnEnter = (event: KeyboardEvent) => {
+   const editor = this.editorView;
+   if (!editor || event.target !== editor.contentDOM || composing ||
+       editor.compositionStarted || event.isComposing || event.keyCode === 229) return;
+   if (!event.repeat) void this.save();
+   return false;
+  };
+  this.scope.register(["Ctrl"], "Enter", archiveOnEnter);
+  this.scope.register(["Meta"], "Enter", archiveOnEnter);
  }
  private createEditorState(doc: string, readOnly: boolean) {
   return EditorState.create({
@@ -140,6 +146,8 @@ export class CaptureView extends ItemView {
   windowSection.createEl("h3", { text: "记录窗口" });
   this.addToggle(windowSection, "窗口置顶", settings.alwaysOnTop, value => this.persistSettings({ alwaysOnTop: value }));
   this.addToggle(windowSection, "隐藏标签栏", settings.hideTabBar, value => this.persistSettings({ hideTabBar: value }));
+  this.addToggle(windowSection, AUTO_HIDE_LABEL, settings.autoHideAfterArchive === true,
+   value => this.persistSettings({ autoHideAfterArchive: value }));
   const motionLabel = windowSection.createEl("label", { cls: "chronote-setting-field" });
   motionLabel.createEl("span", { text: "窗口动效" });
   const motion = motionLabel.createEl("select", { attr: { "aria-label": "窗口动效" } });
@@ -174,6 +182,7 @@ export class CaptureView extends ItemView {
    ["悬浮球边缘吸附", settings.ballSnapToEdge ?? false],
    ["窗口置顶", settings.alwaysOnTop],
    ["隐藏标签栏", settings.hideTabBar],
+   [AUTO_HIDE_LABEL, settings.autoHideAfterArchive === true],
   ];
   for (const [label, value] of values) {
    const input = this.settingsPanel.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
@@ -203,6 +212,7 @@ export class CaptureView extends ItemView {
   }
  }
  async onClose() {
+  this.scope = null;
   const editorView = this.editorView;
   this.editorView = null;
   editorView?.destroy();
@@ -250,6 +260,7 @@ export class CaptureView extends ItemView {
   this.button.disabled = true;
   this.setReadOnly(true);
   this.setStatus("saving", "正在归档…");
+  let archiveComplete = false;
   try {
    if (!this.drafts.current || this.drafts.current.content !== text) {
     const settings = this.getSettings();
@@ -266,12 +277,13 @@ export class CaptureView extends ItemView {
    if (this.editorView !== editor) return;
    if (cleared) {
     if (editor.state.doc.toString() === text) this.setEditorContent("");
-   this.setStatus("archived", `已归档到 ${file.path}`);
+    this.setStatus("archived", `已归档到 ${file.path}`);
    } else {
     this.setEditorContent(this.drafts.current?.content ?? "");
-   this.setStatus("archived", `已归档到 ${file.path}，已保留新的草稿`);
+    this.setStatus("archived", `已归档到 ${file.path}，已保留新的草稿`);
    }
    this.refreshTarget();
+   archiveComplete = cleared && editor.state.doc.length === 0;
   } catch (error) {
    if (this.editorView !== editor) return;
    const reason = error instanceof Error ? error.message : String(error);
@@ -286,6 +298,8 @@ export class CaptureView extends ItemView {
     this.button.setText(this.drafts.current?.archivePath ? "完成归档" : "归档");
    }
   }
-  if (this.editorView === editor) editor.focus();
+  if (this.editorView !== editor) return;
+  if (archiveComplete && this.getSettings().autoHideAfterArchive === true && this.actions.hidePopout?.(this)) return;
+  editor.focus();
  }
 }

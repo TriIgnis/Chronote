@@ -51,6 +51,7 @@ interface FloatingNotesSettings extends CaptureSettings {
 	bounds: WindowBounds | null;
 	opacity: number;
 	hideTabBar: boolean;
+	autoHideAfterArchive?: boolean;
 	windowMotion?: "system" | "on" | "off";
 	showSidePanel: boolean;
 	disableBackgroundThrottling: boolean;
@@ -82,6 +83,7 @@ const DEFAULT_SETTINGS: FloatingNotesSettings = {
 	bounds: null,
 	opacity: 1,
 	hideTabBar: false,
+	autoHideAfterArchive: false,
 	windowMotion: "system",
 	showSidePanel: false,
 	disableBackgroundThrottling: false,
@@ -246,6 +248,11 @@ export default class FloatingNotesPlugin extends Plugin {
 		this.registerView(CAPTURE_VIEW_TYPE, (leaf) => new CaptureView(leaf, this.app, () => this.settings, this.draftStore, {
 			updateSettings: patch => this.updateCaptureViewSettings(patch),
 			startBall: () => this.startBall(),
+			hidePopout: view => {
+				if (this.unloaded || this.captureView() !== view) return false;
+				this.hidePopout();
+				return true;
+			},
 		}));
 		this.addRibbonIcon("pencil", "打开 Chronote", () => { void this.toggleCapture(); });
 

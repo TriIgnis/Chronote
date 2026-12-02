@@ -10,6 +10,7 @@ export interface CaptureViewSettings extends CaptureSettings {
  ballExecutable: string;
  alwaysOnTop: boolean;
  hideTabBar: boolean;
+ autoHideAfterArchive?: boolean;
  opacity: number;
  ballBreathing?: boolean;
  ballSnapToEdge?: boolean;
@@ -17,7 +18,8 @@ export interface CaptureViewSettings extends CaptureSettings {
 }
 
 export type CaptureViewSettingsPatch = Partial<Pick<CaptureViewSettings,
- "autoStartBall" | "ballExecutable" | "ballBreathing" | "ballSnapToEdge" | "alwaysOnTop" | "hideTabBar" | "opacity" | "windowMotion">>;
+ "autoStartBall" | "ballExecutable" | "ballBreathing" | "ballSnapToEdge" |
+ "alwaysOnTop" | "hideTabBar" | "autoHideAfterArchive" | "opacity" | "windowMotion">>;
 
 export interface ScreenBounds {
  x: number;
