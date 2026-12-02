@@ -68,17 +68,23 @@
 **Files:**
 
 - Modify: `src/capture.ts`
+- Modify: `main.ts`
+- Modify: `src/window/WindowBounds.ts`
 - Modify: `styles.css`
 - Modify: `tests/capture-view.test.ts`
+- Test: `tests/window-bounds.test.ts`
 
 **Interfaces:**
 
 - 顶部保留品牌、目标和设置入口。
 - 编辑器继续挂载在 `.chronote-editor`。
 - 底部增加记录类型入口、模板入口占位状态、保存目标、保存状态和归档按钮。
+- 新窗口无已保存 bounds 时使用 460 × 420px，保留 Obsidian 提供的当前位置；已有 `settings.bounds` 时继续使用已保存的位置和尺寸。
 
 - [ ] 写失败测试，验证编辑器、保存状态、目标、记录类型入口和模板入口存在于同一 Capture card。
 - [ ] 运行指定测试确认失败。
+- [ ] 在 `tests/window-bounds.test.ts` 增加新窗口默认尺寸及已有 bounds 优先的测试，并确认失败。
+- [ ] 在 `src/window/WindowBounds.ts` 提供纯 bounds 选择逻辑，并在 `main.ts` 的窗口显示路径中使用它，保证新窗口采用 460 × 420px 且已有用户尺寸不变。
 - [ ] 用现有 DOM 工厂调整布局，保持 CodeMirror `EditorView`、焦点和归档逻辑不变。
 - [ ] 增加 Paper/Midnight 的浅色、深色卡片和编辑区样式，保留 reduced-motion。
 - [ ] 运行完整 Vitest、构建和 Windows Sandbox popout 检查。
