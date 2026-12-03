@@ -9,4 +9,11 @@ function clampBallPosition(position, workArea, size, inset) {
  };
 }
 
-module.exports = { clampBallPosition };
+function draggedBallPosition(moving, cursor, workArea, size, inset) {
+ return clampBallPosition({
+  x: Math.round(moving.x + cursor.x - moving.cursorX),
+  y: Math.round(moving.y + cursor.y - moving.cursorY),
+ }, workArea, size, inset);
+}
+
+module.exports = { clampBallPosition, draggedBallPosition };

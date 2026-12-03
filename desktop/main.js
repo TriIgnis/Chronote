@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
 const { resolveConnection } = require('./connection');
-const { clampBallPosition } = require('./position');
+const { clampBallPosition, draggedBallPosition } = require('./position');
 
 const SIZE = 76;
 const SNAP_DISTANCE = 24;
@@ -55,6 +55,13 @@ function savePosition() {
  if (!ball || ball.isDestroyed()) return;
  const [x, y] = ball.getPosition();
  try { fs.writeFileSync(settingsPath(), JSON.stringify({ x, y })); } catch (_) {}
+}
+function cursorScreenPoint(fallback) {
+ try {
+  const point = screen.getCursorScreenPoint();
+  if (Number.isFinite(point.x) && Number.isFinite(point.y)) return point;
+ } catch (_) {}
+ return fallback;
 }
 function status(value, message) {
  if (!ball || ball.isDestroyed()) return;
@@ -248,17 +255,19 @@ async function toggle(source = 'ball') {
 ipcMain.on('move-start', (_event, point) => {
  if (!ball || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
  const [x, y] = ball.getPosition();
- moving = { x, y, cursorX: point.x, cursorY: point.y };
+ const cursor = cursorScreenPoint(point);
+ moving = { x, y, cursorX: cursor.x, cursorY: cursor.y };
 });
 ipcMain.on('move-update', (_event, point) => {
  if (!moving || !ball || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
- const next = {
-  x: Math.round(moving.x + point.x - moving.cursorX),
-  y: Math.round(moving.y + point.y - moving.cursorY),
- };
- const workArea = screen.getDisplayMatching({ ...next, width: SIZE, height: SIZE }).workArea;
- const clamped = clampBallPosition(next, workArea, SIZE, EDGE_INSET);
- ball.setPosition(clamped.x, clamped.y);
+ const cursor = cursorScreenPoint(point);
+ const next = draggedBallPosition(moving, cursor, screen.getDisplayMatching({
+  x: moving.x + cursor.x - moving.cursorX,
+  y: moving.y + cursor.y - moving.cursorY,
+  width: SIZE,
+  height: SIZE,
+ }).workArea, SIZE, EDGE_INSET);
+ ball.setPosition(next.x, next.y);
 });
 ipcMain.on('move-end', (_event, dragged) => {
  const wasMoving = !!moving;
