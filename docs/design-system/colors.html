@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Chronote Design System · Colors</title>
+    <link rel="stylesheet" href="design-system.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="header-inner">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true"
+            ><svg viewBox="0 0 24 24" fill="none">
+              <path
+                d="M6 18 12 6l6 12"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+              <path
+                d="M8.5 14h7"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+              /></svg></span
+          ><span>Chronote Design System</span>
+        </div>
+        <nav class="primary-nav" aria-label="设计系统页面">
+          <a href="colors.html" aria-current="page">Colors</a
+          ><a href="typography.html">Typography</a
+          ><a href="components.html">Components</a
+          ><a href="capture-window.html">Capture</a
+          ><a href="floating-ball.html">Ball</a
+          ><a href="motion-system.html">Motion</a>
+        </nav>
+      </div>
+    </header>
+    <main>
+      <div class="page-heading">
+        <h1>颜色令牌</h1>
+        <p>
+          Paper 与 Midnight 只作用于 Chronote 界面。system 模式使用 Obsidian
+          当前主题变量。
+        </p>
+      </div>
+      <section class="section">
+        <h2>Paper</h2>
+        <div class="grid-4">
+          <div class="swatch" style="--swatch: #fffcf8">
+            <strong>Paper</strong><code>#FFFCF8</code>
+          </div>
+          <div class="swatch" style="--swatch: #fff9f3">
+            <strong>Surface</strong><code>#FFF9F3</code>
+          </div>
+          <div class="swatch" style="--swatch: #f7e8d9">
+            <strong>Tint</strong><code>#F7E8D9</code>
+          </div>
+          <div class="swatch" style="--swatch: #39332f; --swatch-ink: #fff">
+            <strong>Ink</strong><code>#39332F</code>
+          </div>
+          <div class="swatch" style="--swatch: #756960; --swatch-ink: #fff">
+            <strong>Muted</strong><code>#756960</code>
+          </div>
+          <div class="swatch" style="--swatch: #eee7df">
+            <strong>Line</strong><code>#EEE7DF</code>
+          </div>
+          <div class="swatch" style="--swatch: #a85c3c; --swatch-ink: #fff">
+            <strong>Accent</strong><code>#A85C3C</code>
+          </div>
+          <div class="swatch" style="--swatch: #247a4b; --swatch-ink: #fff">
+            <strong>Success</strong><code>#247A4B</code>
+          </div>
+        </div>
+      </section>
+      <section class="section">
+        <h2>Midnight</h2>
+        <div class="grid-4">
+          <div class="swatch" style="--swatch: #211c19; --swatch-ink: #f8eee7">
+            <strong>Paper</strong><code>#211C19</code>
+          </div>
+          <div class="swatch" style="--swatch: #2a2420; --swatch-ink: #f8eee7">
+            <strong>Surface</strong><code>#2A2420</code>
+          </div>
+          <div class="swatch" style="--swatch: #463028; --swatch-ink: #f8eee7">
+            <strong>Tint</strong><code>#463028</code>
+          </div>
+          <div class="swatch" style="--swatch: #f8eee7">
+            <strong>Ink</strong><code>#F8EEE7</code>
+          </div>
+          <div class="swatch" style="--swatch: #c7b9ae">
+            <strong>Muted</strong><code>#C7B9AE</code>
+          </div>
+          <div class="swatch" style="--swatch: #51433a; --swatch-ink: #f8eee7">
+            <strong>Line</strong><code>#51433A</code>
+          </div>
+          <div class="swatch" style="--swatch: #f0b18d">
+            <strong>Accent</strong><code>#F0B18D</code>
+          </div>
+          <div class="swatch" style="--swatch: #78d394">
+            <strong>Success</strong><code>#78D394</code>
+          </div>
+        </div>
+      </section>
+      <section class="section">
+        <h2>状态语义</h2>
+        <div class="grid-3">
+          <div class="surface">
+            <div class="demo-status" data-state="editing">正在编辑</div>
+            <span class="token-label">主动状态使用强调色</span>
+          </div>
+          <div class="surface">
+            <div class="demo-status" data-state="saved">草稿已保存</div>
+            <span class="token-label">成功状态使用高对比度绿色</span>
+          </div>
+          <div class="surface">
+            <div class="demo-status" data-state="error">保存失败，可重试</div>
+            <span class="token-label">错误状态同时使用文字与颜色</span>
+          </div>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

@@ -13,6 +13,7 @@ describe("Chronote scoped themes", () => {
 
   expect(root.dataset.theme).toBe("paper");
   expect(root.style.getPropertyValue("--chronote-success")).toBe("#247A4B");
+  expect(root.style.getPropertyValue("--chronote-warning")).toBe("#845300");
   expect(document.body.dataset.theme).toBe("obsidian-host");
  });
 
@@ -25,6 +26,7 @@ describe("Chronote scoped themes", () => {
   expect(document.body.hasAttribute("data-theme")).toBe(false);
   expect(root.style.getPropertyValue("--chronote-paper")).toBe(theme === "midnight" ? "#211C19" : "");
   expect(root.style.getPropertyValue("--chronote-success")).toBe(theme === "midnight" ? "#78D394" : "");
+  expect(root.style.getPropertyValue("--chronote-warning")).toBe(theme === "midnight" ? "#E8BA63" : "");
  });
 
  it("clears Chronote color overrides when switching back to the Obsidian theme", () => {

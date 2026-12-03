@@ -24,6 +24,15 @@ function ball() {
 afterEach(() => { document.body.replaceChildren(); });
 
 describe("ball pointer interactions", () => {
+ it("associates the floating ball with its live connection status", () => {
+  const html = readFileSync("desktop/ball.html", "utf8");
+  const parsed = new DOMParser().parseFromString(html, "text/html");
+  const button = parsed.querySelector<HTMLButtonElement>("#ball");
+
+  expect(button?.getAttribute("aria-describedby")).toBe("status");
+  expect(parsed.querySelector("#status")?.getAttribute("role")).toBe("status");
+ });
+
  it("activates on click and keeps keyboard activation available", () => {
   const { bridge, button, pointer } = ball();
   pointer("pointerdown", 100);

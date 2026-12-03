@@ -50,10 +50,14 @@ export class CaptureView extends ItemView {
   this.target = headingText.createEl("p", { cls: "chronote-target-label" });
   const headingActions = header.createDiv({ cls: "chronote-heading-actions" });
   this.settingsButton = headingActions.createEl("button", { cls: "chronote-icon-button chronote-settings-trigger", attr: {
-   type: "button", "aria-label": "悬浮球和窗口设置", title: "更多操作和悬浮球设置", "aria-expanded": "false",
+   type: "button", "aria-label": "悬浮球和窗口设置", title: "更多操作和悬浮球设置",
+   "aria-expanded": "false", "aria-controls": "chronote-quick-settings",
   } });
   setIcon(this.settingsButton, "settings");
-  this.settingsPanel = this.card.createDiv({ cls: "chronote-settings-panel", attr: { "aria-label": "悬浮球和窗口设置面板" } });
+  this.settingsPanel = this.card.createDiv({ cls: "chronote-settings-panel", attr: {
+   role: "region", "aria-label": "悬浮球和窗口设置面板",
+  } });
+  this.settingsPanel.id = "chronote-quick-settings";
   this.settingsPanel.hidden = true;
   this.renderQuickSettings();
   this.registerDomEvent(this.settingsButton, "click", () => this.toggleQuickSettings());
@@ -149,7 +153,9 @@ export class CaptureView extends ItemView {
   } });
   pathInput.value = settings.ballExecutable;
   this.registerDomEvent(pathInput, "change", () => this.persistSettings({ ballExecutable: pathInput.value.trim() }));
-  const startButton = pathRow.createEl("button", { text: "启动", attr: { type: "button", "aria-label": "立即启动悬浮球" } });
+  const startButton = pathRow.createEl("button", { text: "启动", cls: "chronote-setting-action", attr: {
+   type: "button", "aria-label": "立即启动悬浮球",
+  } });
   this.registerDomEvent(startButton, "click", () => this.actions.startBall());
 
   const windowSection = panel.createDiv({ cls: "chronote-settings-section" });

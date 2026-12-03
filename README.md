@@ -17,6 +17,8 @@ Chronote 包含一个独立的桌面悬浮球伴随程序。启动后，悬浮�
 
 在齿轮的「记录窗口」区域可以选择跟随 Obsidian 主题、Paper 暖纸或 Midnight 暖夜。独立主题只作用于 Chronote 速记窗口。新建窗口的初始目标尺寸为 460 × 420px，已记忆的窗口尺寸会继续保留。
 
+Chronote 的组件、颜色、字体、捕获窗口、悬浮球和动效设计展示页位于 [`docs/design-system/`](docs/design-system/colors.html)。这些静态页面可直接用浏览器打开，不属于插件运行时资源。
+
 从源码构建桌面程序：
 
 ```sh

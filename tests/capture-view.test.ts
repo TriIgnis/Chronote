@@ -110,7 +110,9 @@ describe("capture view drafts", () => {
   await view.onOpen();
   const trigger = view.contentEl.querySelector<HTMLButtonElement>("[aria-label='悬浮球和窗口设置']")!;
   const panel = view.contentEl.querySelector<HTMLElement>("[aria-label='悬浮球和窗口设置面板']")!;
+  expect(trigger.getAttribute("aria-controls")).toBe(panel.id);
   expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  expect(panel.getAttribute("role")).toBe("region");
   expect(panel.hidden).toBe(true);
   trigger.click();
   expect(trigger.getAttribute("aria-expanded")).toBe("true");

@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Chronote Design System · Motion</title>
+    <link rel="stylesheet" href="design-system.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="header-inner">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true"
+            ><svg viewBox="0 0 24 24" fill="none">
+              <path
+                d="M6 18 12 6l6 12"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+              <path
+                d="M8.5 14h7"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+              /></svg></span
+          ><span>Chronote Design System</span>
+        </div>
+        <nav class="primary-nav" aria-label="设计系统页面">
+          <a href="colors.html">Colors</a
+          ><a href="typography.html">Typography</a
+          ><a href="components.html">Components</a
+          ><a href="capture-window.html">Capture</a
+          ><a href="floating-ball.html">Ball</a
+          ><a href="motion-system.html" aria-current="page">Motion</a>
+        </nav>
+      </div>
+    </header>
+    <main>
+      <div class="page-heading">
+        <h1>Motion System</h1>
+        <p>
+          统一使用 transform 和
+          opacity，围绕悬浮球与速记卡片建立同一节奏，并支持 reduced-motion。
+        </p>
+      </div>
+      <section class="section">
+        <h2>时间令牌</h2>
+        <div class="grid-4">
+          <div class="surface">
+            <h3>Press</h3>
+            <p class="type-mono">85ms</p>
+            <span class="token-label">按压反馈</span>
+          </div>
+          <div class="surface">
+            <h3>Micro</h3>
+            <p class="type-mono">150ms</p>
+            <span class="token-label">控件 hover / focus</span>
+          </div>
+          <div class="surface">
+            <h3>Window</h3>
+            <p class="type-mono">300ms</p>
+            <span class="token-label">窗口展开 / 收起</span>
+          </div>
+          <div class="surface">
+            <h3>Breath</h3>
+            <p class="type-mono">4500ms</p>
+            <span class="token-label">悬浮球待机</span>
+          </div>
+        </div>
+      </section>
+      <section class="section">
+        <h2>时序</h2>
+        <div class="motion-track">
+          <div class="motion-step">
+            <strong>1 · Press</strong><span>按压悬浮球</span>
+          </div>
+          <div class="motion-step">
+            <strong>2 · Expand</strong><span>卡片从锚点展开</span>
+          </div>
+          <div class="motion-step">
+            <strong>3 · Focus</strong><span>编辑器淡入并聚焦</span>
+          </div>
+          <div class="motion-step">
+            <strong>4 · Return</strong><span>收起回到悬浮球</span>
+          </div>
+        </div>
+      </section>
+      <section class="section">
+        <h2>可视样例</h2>
+        <div class="grid-2">
+          <div class="motion-demo">
+            <div class="motion-ball" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none">
+                <path
+                  d="M6 18 12 6l6 12"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+                <path
+                  d="M8.5 14h7"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                />
+              </svg>
+            </div>
+          </div>
+          <div class="motion-demo">
+            <div class="motion-card">
+              <strong>Chronote</strong>
+              <p>编辑器成为窗口主体。</p>
+            </div>
+          </div>
+        </div>
+        <p class="section-note">
+          打开浏览器的减少动态效果设置后，所有样例会即时停止连续动效。
+        </p>
+      </section>
+    </main>
+  </body>
+</html>

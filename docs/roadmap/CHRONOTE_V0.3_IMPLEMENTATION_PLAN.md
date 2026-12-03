@@ -119,10 +119,9 @@
 - Create: `docs/design-system/floating-ball.html`
 - Create: `docs/design-system/motion-system.html`
 
-- [ ] 用静态 HTML 展示 Paper/Midnight 色板、字号、按钮、输入、popover、状态、Capture card、悬浮球和 motion token。
-- [ ] 页面只引用文档内 CSS，不成为插件运行时依赖。
-- [ ] 用浏览器或本地静态服务器检查每页能打开，检查深色、浅色和 reduced-motion 样例。
-- [ ] 提交 `docs: add chronote design system pages`。
+- [x] 用静态 HTML 展示 Paper/Midnight 色板、字号、按钮、输入、popover、状态、Capture card、悬浮球和 motion token。
+- [x] 页面只引用文档内 CSS，不成为插件运行时依赖。
+- [ ] 用浏览器或本地静态服务器检查每页能打开，目视检查深色、浅色和 reduced-motion 样例。HTML/CSS 解析与内部链接检查通过；应用内浏览器拒绝本地 `file:` 地址，需桌面解锁后在本地浏览器检查。
 
 ### Task 5：统一组件样式
 
@@ -134,10 +133,10 @@
 - Modify: `desktop/ball.html`
 - Modify: `tests/ball-gesture.test.ts`
 
-- [ ] 以 token 统一 Button、IconButton、Input、Dropdown、Popover、StatusIndicator 的状态。
-- [ ] 保持悬浮球现有 click/drag、connecting、opening、closing 协议。
-- [ ] 检查键盘焦点、对比度、reduced-motion 和 Windows Sandbox 外观。
-- [ ] 提交 `style: align capture and ball components`。
+- [x] 以 token 统一 Button、IconButton、Input、Dropdown、Popover、StatusIndicator 的状态。
+- [x] 保持悬浮球现有 click/drag、connecting、opening、closing 协议。
+- [x] 检查键盘焦点样式、主题状态对比度和 reduced-motion 规则。
+- [ ] Windows Sandbox 外观检查待解锁桌面后确认。
 
 ## Phase 3：编辑器体验
 

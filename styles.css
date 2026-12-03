@@ -111,6 +111,10 @@ body.chronote-capture-popout:not(.floating-notes-no-tabs):not(.floating-notes-do
 	--chronote-tint: color-mix(in srgb, var(--chronote-accent) 13%, var(--chronote-paper));
 	--chronote-error: var(--text-error, #B42318);
 	--chronote-success: var(--text-success, #247A4B);
+	--chronote-warning: var(--text-warning, #845300);
+	--chronote-motion-fast: 150ms;
+	--chronote-motion-ease: cubic-bezier(.22, .61, .36, 1);
+	--chronote-focus-ring: color-mix(in srgb, var(--chronote-accent) 24%, transparent);
 	--atomic-editor-fg: var(--chronote-ink);
 	--atomic-editor-fg-muted: var(--chronote-muted);
 	--atomic-editor-fg-faint: var(--text-faint, #8A7E75);
@@ -217,8 +221,32 @@ body.chronote-card-only .chronote-heading-actions {
 	background: var(--chronote-tint);
 	color: var(--chronote-accent);
 }
-.chronote-card button:active { transform: scale(.96); }
-.chronote-card :focus-visible { outline: 2px solid var(--chronote-accent); outline-offset: 2px; }
+.chronote-card button {
+	font: inherit;
+	transition:
+		background-color var(--chronote-motion-fast) var(--chronote-motion-ease),
+		border-color var(--chronote-motion-fast) var(--chronote-motion-ease),
+		box-shadow var(--chronote-motion-fast) var(--chronote-motion-ease),
+		color var(--chronote-motion-fast) var(--chronote-motion-ease),
+		opacity var(--chronote-motion-fast) var(--chronote-motion-ease),
+		transform var(--chronote-motion-fast) var(--chronote-motion-ease);
+}
+.chronote-card button:hover:not(:disabled) { border-color: color-mix(in srgb, var(--chronote-accent) 42%, var(--chronote-line)); }
+.chronote-card button:active:not(:disabled) { transform: scale(.97); }
+.chronote-card button:focus-visible,
+.chronote-setting-field input:focus-visible,
+.chronote-setting-field select:focus-visible,
+.chronote-setting-toggle input:focus-visible {
+	outline: 2px solid var(--chronote-accent);
+	outline-offset: 2px;
+	box-shadow: 0 0 0 3px var(--chronote-focus-ring);
+}
+.chronote-card button:disabled,
+.chronote-setting-field :disabled {
+	opacity: .58;
+	cursor: not-allowed;
+}
+.chronote-card button:disabled:active { transform: none; }
 
 .chronote-settings-panel[hidden] { display: none; }
 .chronote-settings-panel {
@@ -244,14 +272,36 @@ body.chronote-card-only .chronote-heading-actions {
 .chronote-setting-field select,
 .chronote-setting-field input:not([type="checkbox"]):not([type="range"]) {
 	min-height: 34px;
+	padding-inline: 9px;
 	border-color: var(--chronote-line);
 	border-radius: 9px;
 	background: var(--chronote-paper);
 	color: var(--chronote-ink);
 }
-.chronote-setting-field :focus-visible {
+.chronote-setting-field select:hover:not(:disabled),
+.chronote-setting-field input:not([type="checkbox"]):not([type="range"]):hover:not(:disabled) {
+	border-color: color-mix(in srgb, var(--chronote-accent) 42%, var(--chronote-line));
+}
+.chronote-setting-field select:focus-visible,
+.chronote-setting-field input:focus-visible {
 	border-color: var(--chronote-accent);
-	box-shadow: 0 0 0 2px color-mix(in srgb, var(--chronote-accent) 22%, transparent);
+}
+.chronote-setting-field input.is-error,
+.chronote-setting-field select.is-error {
+	border-color: var(--chronote-error);
+	box-shadow: 0 0 0 2px color-mix(in srgb, var(--chronote-error) 18%, transparent);
+}
+.chronote-setting-action {
+	min-height: 34px;
+	padding-inline: 11px;
+	border: 1px solid var(--chronote-line);
+	border-radius: 9px;
+	background: var(--chronote-surface);
+	color: var(--chronote-ink);
+}
+.chronote-setting-action:hover:not(:disabled) {
+	background: var(--chronote-tint);
+	color: var(--chronote-accent);
 }
 .chronote-setting-path, .chronote-setting-opacity { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px; }
 .chronote-setting-path input, .chronote-setting-opacity input { min-width: 0; width: 100%; margin: 0; }
@@ -280,6 +330,18 @@ body.chronote-card-only .chronote-heading-actions {
 .chronote-footer-main { display: flex; align-items: end; justify-content: space-between; gap: 9px; min-width: 0; }
 .chronote-footer-info { display: grid; flex: 1 1 100px; min-width: 0; gap: 2px; }
 .chronote-status { color: var(--chronote-muted); overflow-wrap: anywhere; }
+.chronote-status::before {
+	display: inline-block;
+	width: .58em;
+	height: .58em;
+	margin-inline-end: .42em;
+	border-radius: 50%;
+	background: currentColor;
+	vertical-align: .05em;
+	content: "";
+}
+.chronote-status[data-state="editing"] { color: var(--chronote-accent); }
+.chronote-status[data-state="saving"] { color: var(--chronote-warning); }
 .chronote-status[data-state="error"] { color: var(--chronote-error); max-height: 4.5em; overflow: auto; }
 .chronote-status[data-state="saved"], .chronote-status[data-state="archived"] { color: var(--chronote-success); }
 .chronote-status[data-state="archived"] { animation: chronote-confirm 260ms var(--chronote-enter) both; }
@@ -298,7 +360,7 @@ body.chronote-card-only .chronote-heading-actions {
 	outline: 2px solid var(--chronote-accent);
 	outline-offset: 2px;
 }
-.chronote-card button, .chronote-editor { transition: background-color 150ms, color 150ms, border-color 150ms, transform 150ms; }
+.chronote-editor { transition: background-color 150ms, color 150ms, border-color 150ms; }
 
 .chronote-card.is-opening:not(.has-native-motion) { animation: chronote-enter var(--chronote-window-duration) var(--chronote-enter) both; }
 .chronote-card.is-closing:not(.has-native-motion) { animation: chronote-exit var(--chronote-window-duration) var(--chronote-exit) both; }

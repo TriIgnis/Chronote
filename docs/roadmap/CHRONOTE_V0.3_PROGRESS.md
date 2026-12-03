@@ -2,7 +2,7 @@
 
 分支：`chronote-v02`
 基线：`ad7837d`
-阶段：Phase 1，代码实现已完成，等待 Sandbox 实机视觉验收
+阶段：Phase 2，静态页面和组件样式已完成，等待目视验收
 
 ## 已完成
 
@@ -21,7 +21,13 @@
 - [x] 在速记设置中加入主题选择，归档与悬浮球设置继续可用。
 - [x] 为 Paper/Midnight 的保存成功状态加入局部高对比度颜色，system 继续继承 Obsidian 状态色。
 - [x] 更新 Sandbox 仓库中的 `main.js`、`styles.css` 和 `manifest.json`，未修改 `data.json`。
-- [x] 全量测试 82 项通过，插件构建和 4 个桌面脚本语法检查通过。
+- [x] Phase 1 全量测试 82 项通过，插件构建和 4 个桌面脚本语法检查通过。
+- [x] 建立 Colors、Typography、Components、Capture Window、Floating Ball 和 Motion 六个静态展示页。
+- [x] 统一 Capture 与悬浮球交互态样式，补充设置弹窗区域语义和悬浮球状态播报关联。
+- [x] 对 Paper/Midnight 正文、辅助、状态文字和主按钮颜色执行对比度检查，均达到 4.5:1。
+- [x] Phase 2 自动化测试 83 项通过，插件构建、设计页内部链接/HTML/CSS 解析和格式检查通过。
+- [x] 将插件文件同步到两个本地 Obsidian 仓库，并更新已配置悬浮球目录中的 `ball.css` 和 `ball.html`。
+- [x] 安装前后核对插件文件与构建产物哈希，确认两个仓库的 `data.json` 均未变化。
 
 ## 当前决策
 
@@ -35,10 +41,13 @@
 ## 待用户确认
 
 - [ ] 重新加载 Obsidian Sandbox 中的 Chronote，确认 Paper 和 Midnight 浅色/深色表现及布局。
+- [ ] 解锁桌面后在本地浏览器查看六个 Design System 页面，并重启悬浮球检查状态外观。
 - [ ] 确认图片粘贴和选区浮动工具栏按计划延后到可行性验证后决定。
 
 桌面自动化工具无法激活当前 Obsidian 窗口，因此安装文件已更新，但尚未重新加载运行中的插件，也未完成实机视觉检查。Sandbox 的 `data.json` 保持原样。
 
+设计系统页面的本地 `file:` 地址被应用内浏览器策略拒绝，且 Windows 桌面仍处于锁屏状态，因此没有完成截图目视检查。六页 HTML、共享 CSS、内部导航目标和 reduced-motion 规则均已静态验证。悬浮球已更新到主仓库 `data.json` 指定的程序目录。
+
 ## 验收记录
 
-Phase 1 保留现有保存和窗口生命周期，尚未进入 Phase 2。
+Phase 2 的静态页面和组件 token 与当前实现保持对应，没有增加运行时依赖，也没有修改悬浮球通信及窗口状态协议。
