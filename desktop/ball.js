@@ -3,7 +3,13 @@ const statusLabel = document.getElementById('status');
 const DRAG_THRESHOLD = 4;
 let pointer = null;
 button.addEventListener('pointerdown', event => {
- if (event.button !== 0 || pointer) return;
+ if (event.button !== 0) return;
+ if (pointer) {
+  if (pointer.id !== event.pointerId) return;
+  // A frameless-window move can lose the prior gesture's terminal event.
+  finishInterruptedDrag({ pointerId: pointer.id });
+  try { button.releasePointerCapture(event.pointerId); } catch (_) {}
+ }
  button.setPointerCapture(event.pointerId);
  pointer = { id: event.pointerId, x: event.screenX, y: event.screenY, moved: false };
  button.dataset.gesture = 'pressed';
@@ -32,6 +38,12 @@ function finishInterruptedDrag(event) {
 }
 button.addEventListener('lostpointercapture', finishInterruptedDrag);
 button.addEventListener('pointercancel', finishInterruptedDrag);
+window.addEventListener('blur', () => {
+ if (!pointer) return;
+ const pointerId = pointer.id;
+ finishInterruptedDrag({ pointerId });
+ try { button.releasePointerCapture(pointerId); } catch (_) {}
+});
 button.addEventListener('click', event => { if (event.detail === 0) window.chronote.toggle(); });
 button.addEventListener('contextmenu', event => { event.preventDefault(); window.chronote.menu(); });
 window.chronote.onStatus((state, message) => {

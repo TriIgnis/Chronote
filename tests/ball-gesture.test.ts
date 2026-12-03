@@ -13,6 +13,7 @@ function ball() {
  };
  Object.assign(window, { chronote: bridge });
  button.setPointerCapture = vi.fn();
+ button.releasePointerCapture = vi.fn();
  window.eval(script);
  const pointer = (type: string, x: number, id = 1) => {
   const event = new MouseEvent(type, { screenX: x, screenY: 100, detail: 1 });
@@ -59,6 +60,31 @@ describe("ball pointer interactions", () => {
   expect(bridge.move).toHaveBeenLastCalledWith({ x: 100, y: 100 });
   expect(bridge.endMove).toHaveBeenCalledWith(true);
   expect(bridge.toggle).not.toHaveBeenCalled();
+ });
+
+ it("recovers when the same pointer starts a new gesture after its release was lost", () => {
+  const { bridge, button, pointer } = ball();
+  pointer("pointerdown", 100, 1);
+  pointer("pointermove", 142, 1);
+  pointer("pointerdown", 300, 1);
+  pointer("pointerup", 300, 1);
+
+  expect(bridge.endMove.mock.calls).toEqual([[true], [false]]);
+  expect(bridge.toggle).toHaveBeenCalledTimes(1);
+  expect(button.dataset.gesture).toBeUndefined();
+ });
+
+ it("releases a stale drag when the ball window loses focus", () => {
+  const { bridge, button, pointer } = ball();
+  pointer("pointerdown", 100, 1);
+  pointer("pointermove", 142, 1);
+  window.dispatchEvent(new Event("blur"));
+
+  expect(bridge.endMove).toHaveBeenCalledWith(true);
+  expect(button.dataset.gesture).toBeUndefined();
+  pointer("pointerdown", 300, 1);
+  pointer("pointerup", 300, 1);
+  expect(bridge.toggle).toHaveBeenCalledOnce();
  });
 
  it("ignores another pointer and releases a cancelled drag exactly once", () => {
