@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
 const { resolveConnection } = require('./connection');
+const { clampBallPosition } = require('./position');
 
 const SIZE = 76;
 const SNAP_DISTANCE = 24;
@@ -44,8 +45,8 @@ function initialPosition() {
  try { saved = JSON.parse(fs.readFileSync(settingsPath(), 'utf8')); } catch (_) {}
  const displays = screen.getAllDisplays();
  if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)) {
-  const intersects = displays.some(({ workArea: w }) => saved.x + SIZE > w.x && saved.x < w.x + w.width && saved.y + SIZE > w.y && saved.y < w.y + w.height);
-  if (intersects) return { x: Math.round(saved.x), y: Math.round(saved.y) };
+  const display = displays.find(({ workArea: w }) => saved.x + SIZE > w.x && saved.x < w.x + w.width && saved.y + SIZE > w.y && saved.y < w.y + w.height);
+  if (display) return clampBallPosition(saved, display.workArea, SIZE, EDGE_INSET);
  }
  const w = screen.getPrimaryDisplay().workArea;
  return { x: w.x + w.width - SIZE - 20, y: w.y + Math.round(w.height * 0.35) };
@@ -92,6 +93,7 @@ function createBall() {
  ball.loadFile(path.join(__dirname, 'ball.html'));
  ball.once('ready-to-show', () => {
   ball.showInactive();
+  savePosition();
   watchCaptureState();
  });
  ball.on('move', () => { clearTimeout(saveTimer); saveTimer = setTimeout(savePosition, 300); });
@@ -250,7 +252,13 @@ ipcMain.on('move-start', (_event, point) => {
 });
 ipcMain.on('move-update', (_event, point) => {
  if (!moving || !ball || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
- ball.setPosition(Math.round(moving.x + point.x - moving.cursorX), Math.round(moving.y + point.y - moving.cursorY));
+ const next = {
+  x: Math.round(moving.x + point.x - moving.cursorX),
+  y: Math.round(moving.y + point.y - moving.cursorY),
+ };
+ const workArea = screen.getDisplayMatching({ ...next, width: SIZE, height: SIZE }).workArea;
+ const clamped = clampBallPosition(next, workArea, SIZE, EDGE_INSET);
+ ball.setPosition(clamped.x, clamped.y);
 });
 ipcMain.on('move-end', (_event, dragged) => {
  const wasMoving = !!moving;
