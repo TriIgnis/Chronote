@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { interpolateBounds, windowBoundsAroundAnchor } from "../src/window/WindowBounds";
+import { interpolateBounds, preferredCaptureBounds, windowBoundsAroundAnchor } from "../src/window/WindowBounds";
 
 describe("capture window bounds", () => {
+ it("uses 460 × 420 for a fresh window at the native origin", () => {
+  const native = { x: 240, y: -40, width: 800, height: 600 };
+  expect(preferredCaptureBounds(native, null)).toEqual({ x: 240, y: -40, width: 460, height: 420 });
+ });
+
+ it("uses the saved rectangle when reopening a resized window", () => {
+  const native = { x: 240, y: -40, width: 800, height: 600 };
+  const saved = { x: -400, y: 180, width: 335, height: 275 };
+  expect(preferredCaptureBounds(native, saved)).toEqual(saved);
+ });
+
  it("opens beside the ball while staying in its display work area", () => {
   const bounds = windowBoundsAroundAnchor(
    { x: 1100, y: 250, width: 76, height: 76 },

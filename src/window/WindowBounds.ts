@@ -5,9 +5,16 @@ export interface WindowSize {
  height: number;
 }
 
+export const DEFAULT_CAPTURE_WINDOW_SIZE: WindowSize = { width: 460, height: 420 };
+
 export interface WorkArea extends WindowSize {
  x: number;
  y: number;
+}
+
+export function preferredCaptureBounds(nativeBounds: ScreenBounds, savedBounds: ScreenBounds | null): ScreenBounds {
+ if (savedBounds) return savedBounds;
+ return { ...nativeBounds, ...DEFAULT_CAPTURE_WINDOW_SIZE };
 }
 
 export function clampBounds(bounds: ScreenBounds, workArea: WorkArea): ScreenBounds {

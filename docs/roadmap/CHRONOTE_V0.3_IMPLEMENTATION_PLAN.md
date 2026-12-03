@@ -2,7 +2,7 @@
 
 > **For agentic workers:** Use this plan only after the user confirms Phase 0. Execute each phase in a separate commit and keep the workspace on `chronote-v02`.
 
-**Execution tracking:** Every task below is decomposed as red test, observed failure, implementation, verification and its own commit. Phase 1 may only begin after the user reviews and confirms this Phase 0 package.
+**Execution tracking:** Each behavior follows red test, observed failure, implementation and verification. Tasks 1–3 share CaptureView and theme state, so their implementation is committed together at the Phase 1 gate. Phase 1 may only begin after the user reviews and confirms this Phase 0 package.
 
 **Goal:** 在保留 Chronote 现有 Electron、Obsidian、CodeMirror 6、DraftStore 和 ArchiveService 的前提下，建立轻量、温暖、可扩展的快速捕获体验。
 
@@ -52,16 +52,15 @@
 
 **Interfaces:**
 
-- `ThemeId = "paper" | "midnight"`
+- `ThemeId = "paper" | "midnight" | "system"`
 - `ThemeManager.apply(root: HTMLElement, theme: ThemeId): void`
 - `ThemeManager.isTheme(value: unknown): value is ThemeId`
-- `CaptureViewSettings.theme: ThemeId`，默认值为 `paper`
+- `CaptureViewSettings.theme: ThemeId`，默认值为 `paper`；`system` 从当前 Obsidian popout 窗口继承主题变量
 
-- [ ] 写测试，验证未知主题回退为 `paper`，切换只修改 Chronote 根节点的 `data-theme`。
-- [ ] 运行 `npm test -- tests/theme-manager.test.ts`，确认测试先失败。
-- [ ] 实现局部 token 和主题管理，不读取或写入 Obsidian 全局主题变量。
-- [ ] 运行测试、`npm run build` 和 `git diff --check`。
-- [ ] 提交 `feat: add scoped chronote themes`。
+- [x] 写测试，验证未知主题回退为 `paper`，切换只修改 Chronote 根节点的 `data-theme`，并且 `system` 模式清除局部颜色覆盖。
+- [x] 运行 `npm test -- tests/theme-manager.test.ts`，确认测试先失败。
+- [x] 实现局部 Paper/Midnight token 和主题管理，`system` 模式继承 Obsidian 主题，不读取或写入 Obsidian 全局主题变量。
+- [x] 运行测试、`npm run build` 和 `git diff --check`。
 
 ### Task 2：重排 CaptureView 静态布局
 
@@ -81,14 +80,13 @@
 - 底部增加记录类型入口、模板入口占位状态、保存目标、保存状态和归档按钮。
 - 新窗口无已保存 bounds 时使用 460 × 420px，保留 Obsidian 提供的当前位置；已有 `settings.bounds` 时继续使用已保存的位置和尺寸。
 
-- [ ] 写失败测试，验证编辑器、保存状态、目标、记录类型入口和模板入口存在于同一 Capture card。
-- [ ] 运行指定测试确认失败。
-- [ ] 在 `tests/window-bounds.test.ts` 增加新窗口默认尺寸及已有 bounds 优先的测试，并确认失败。
-- [ ] 在 `src/window/WindowBounds.ts` 提供纯 bounds 选择逻辑，并在 `main.ts` 的窗口显示路径中使用它，保证新窗口采用 460 × 420px 且已有用户尺寸不变。
-- [ ] 用现有 DOM 工厂调整布局，保持 CodeMirror `EditorView`、焦点和归档逻辑不变。
-- [ ] 增加 Paper/Midnight 的浅色、深色卡片和编辑区样式，保留 reduced-motion。
-- [ ] 运行完整 Vitest、构建和 Windows Sandbox popout 检查。
-- [ ] 提交 `feat: refresh capture ui layout`。
+- [x] 写失败测试，验证编辑器、保存状态、目标、记录类型入口和模板入口存在于同一 Capture card。
+- [x] 运行指定测试确认失败。
+- [x] 在 `tests/window-bounds.test.ts` 增加新窗口默认尺寸及已有 bounds 优先的测试，并确认失败。
+- [x] 在 `src/window/WindowBounds.ts` 提供纯 bounds 选择逻辑，并在 `main.ts` 的窗口显示路径中使用它，保证新窗口采用 460 × 420px 且已有用户尺寸不变。
+- [x] 用现有 DOM 工厂调整布局，保持 CodeMirror `EditorView`、焦点和归档逻辑不变。
+- [x] 增加 Paper/Midnight 的浅色、深色卡片和编辑区样式，保留 reduced-motion。
+- [ ] 运行完整 Vitest、构建和 Windows Sandbox popout 检查。全量测试和构建已通过，Sandbox 文件已更新；当前 Obsidian 窗口无法由桌面自动化激活，实机视觉检查待重新加载后完成。
 
 ### Task 3：完善设置入口和状态反馈
 
@@ -99,10 +97,10 @@
 - Modify: `tests/capture-view.test.ts`
 - Modify: `README.md`
 
-- [ ] 写测试，验证主题切换、归档后自动收起、悬浮球设置仍在弹窗内部可用。
-- [ ] 运行测试确认失败。
-- [ ] 增加主题选择和状态说明，失败时恢复控件值，不改变已有设置键。
-- [ ] 运行完整测试并提交 `feat: expose capture experience settings`。
+- [x] 写测试，验证主题切换、归档后自动收起、悬浮球设置仍在弹窗内部可用。
+- [x] 运行测试确认失败。
+- [x] 增加主题选择和状态说明，失败时恢复控件值，不改变已有设置键。
+- [x] 运行完整测试。
 
 ## Phase 2：Design System 文档与主题完善
 

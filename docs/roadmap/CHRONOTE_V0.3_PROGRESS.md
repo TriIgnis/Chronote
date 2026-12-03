@@ -2,7 +2,7 @@
 
 分支：`chronote-v02`
 基线：`ad7837d`
-阶段：Phase 0，等待确认
+阶段：Phase 1，代码实现已完成，等待 Sandbox 实机视觉验收
 
 ## 已完成
 
@@ -15,6 +15,13 @@
 - [x] 完成 V0.3 分阶段实施计划。
 - [x] 自审计划的默认窗口尺寸、自定义记录类型与模板覆盖、Mini Mode 状态边界和逐文件语法检查命令。
 - [x] 补齐 460 × 420px 窗口默认值的代码入口、bounds 优先规则和单元测试追踪项。
+- [x] 实现 Paper、Midnight 和跟随 Obsidian 的速记主题，主题变量局限于 Chronote 窗口。
+- [x] 调整 Capture 卡片布局并保留 CodeMirror、DraftStore 和 ArchiveService 流程。
+- [x] 将新窗口默认目标尺寸调整为 460 × 420px，保留已有窗口 bounds。
+- [x] 在速记设置中加入主题选择，归档与悬浮球设置继续可用。
+- [x] 为 Paper/Midnight 的保存成功状态加入局部高对比度颜色，system 继续继承 Obsidian 状态色。
+- [x] 更新 Sandbox 仓库中的 `main.js`、`styles.css` 和 `manifest.json`，未修改 `data.json`。
+- [x] 全量测试 82 项通过，插件构建和 4 个桌面脚本语法检查通过。
 
 ## 当前决策
 
@@ -27,10 +34,11 @@
 
 ## 待用户确认
 
-- [ ] 确认是否按 `CHRONOTE_V0.3_IMPLEMENTATION_PLAN.md` 进入 Phase 1。
-- [ ] 确认 Paper/Midnight 作为首批主题。
+- [ ] 重新加载 Obsidian Sandbox 中的 Chronote，确认 Paper 和 Midnight 浅色/深色表现及布局。
 - [ ] 确认图片粘贴和选区浮动工具栏按计划延后到可行性验证后决定。
+
+桌面自动化工具无法激活当前 Obsidian 窗口，因此安装文件已更新，但尚未重新加载运行中的插件，也未完成实机视觉检查。Sandbox 的 `data.json` 保持原样。
 
 ## 验收记录
 
-Phase 0 尚未修改运行时代码。文档提交后，下一步只执行 Phase 1，并为每个 Phase 单独提交。Phase 1 以 460 × 420px 为新窗口目标尺寸，保留已有窗口 bounds。
+Phase 1 保留现有保存和窗口生命周期，尚未进入 Phase 2。

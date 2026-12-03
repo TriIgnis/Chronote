@@ -21,7 +21,7 @@ beforeAll(() => {
  };
  proto.createDiv = function (options: any) { return this.createEl("div", options); };
 });
-const settings = { captureMode: "daily" as const, logFolder: "Logs", targetNote: "Inbox.md", newNoteFolderPath: "Notes", autoStartBall: true, ballExecutable: "Chronote.exe", alwaysOnTop: true, hideTabBar: false, opacity: 1 };
+const settings: CaptureViewSettings = { theme: "paper", captureMode: "daily", logFolder: "Logs", targetNote: "Inbox.md", newNoteFolderPath: "Notes", autoStartBall: true, ballExecutable: "Chronote.exe", alwaysOnTop: true, hideTabBar: false, opacity: 1 };
 const app = { vault: { getName: () => "Vault" } } as any;
 const savedDraft: DraftRecord = { schemaVersion: 1, draftId: "id", content: "恢复的内容", createdAt: "2026-01-01", updatedAt: "2026-01-01", targetMode: "daily", targetPath: "Logs" };
 
@@ -35,6 +35,54 @@ function typeText(editor: EditorView, content: string) {
 }
 
 describe("capture view drafts", () => {
+ it("keeps the editor between the header and the capture controls", async () => {
+  const view = new CaptureView({} as never, app, () => settings, new DraftStore(null, async () => {}));
+  await view.onOpen();
+  const card = view.contentEl.querySelector(".chronote-card")!;
+  const editor = card.querySelector(".chronote-editor")!;
+  const footer = card.querySelector(".chronote-footer")!;
+  expect(card.querySelector(".chronote-heading")).not.toBeNull();
+  expect(editor.nextElementSibling).toBe(footer);
+  expect(footer.querySelector(".chronote-footer-target")?.textContent).toBe("保存至 Logs");
+  expect(footer.querySelector('[role="status"]')).not.toBeNull();
+  expect(footer.querySelector<HTMLButtonElement>('button[aria-label="记录类型"]')?.disabled).toBe(true);
+  expect(footer.querySelector<HTMLButtonElement>('button[aria-label="模板"]')?.disabled).toBe(true);
+  await view.onClose();
+ });
+
+ it("applies a saved theme without reinitializing the live editor", async () => {
+  let selected = { ...settings };
+  const view = new CaptureView({} as never, app, () => selected, new DraftStore(savedDraft, async () => {}), {
+   updateSettings: async patch => { selected = { ...selected, ...patch }; }, startBall: () => {},
+  });
+  await view.onOpen();
+  const editor = editorFor(view);
+  expect(view.contentEl.dataset.theme).toBe("paper");
+  view.contentEl.querySelector<HTMLButtonElement>(".chronote-settings-trigger")!.click();
+  const theme = view.contentEl.querySelector<HTMLSelectElement>('select[aria-label="速记主题"]')!;
+  theme.value = "midnight";
+  theme.dispatchEvent(new Event("change", { bubbles: true }));
+  await vi.waitFor(() => expect(view.contentEl.dataset.theme).toBe("midnight"));
+  expect(editorFor(view)).toBe(editor);
+  expect(editor.state.doc.toString()).toBe(savedDraft.content);
+  await view.onClose();
+ });
+
+ it("rolls back the theme selector when settings storage rejects the change", async () => {
+  const view = new CaptureView({} as never, app, () => settings, new DraftStore(null, async () => {}), {
+   updateSettings: async () => { throw new Error("写入失败"); }, startBall: () => {},
+  });
+  await view.onOpen();
+  view.contentEl.querySelector<HTMLButtonElement>(".chronote-settings-trigger")!.click();
+  const theme = view.contentEl.querySelector<HTMLSelectElement>('select[aria-label="速记主题"]')!;
+  theme.value = "midnight";
+  theme.dispatchEvent(new Event("change", { bubbles: true }));
+  await vi.waitFor(() => expect(theme.value).toBe("paper"));
+  expect(view.contentEl.dataset.theme).toBe("paper");
+  expect(view.contentEl.querySelector('[role="status"]')?.textContent).toContain("设置保存失败");
+  await view.onClose();
+ });
+
  it("renders a restored Markdown draft in the editing surface while leaving its source intact", async () => {
   const content = "# 工作记录\n\n今天完成了 **实验** 和 *复核*。";
   const store = new DraftStore({ ...savedDraft, content }, async () => {});
@@ -210,7 +258,7 @@ describe("capture view drafts", () => {
   }), store, { updateSettings: async () => {}, startBall: () => {}, hidePopout });
   await view.onOpen();
   const editor = editorFor(view);
-  const button = view.contentEl.querySelector<HTMLButtonElement>(".chronote-footer button")!;
+  const button = view.contentEl.querySelector<HTMLButtonElement>(".chronote-footer-actions button")!;
   try {
    if (trigger === "button") button.click();
    else {
@@ -247,7 +295,7 @@ describe("capture view drafts", () => {
   await view.onOpen();
   const editor = editorFor(view);
   typeText(editor, "重要的内容");
-  view.contentEl.querySelector<HTMLButtonElement>(".chronote-footer button")!.click();
+  view.contentEl.querySelector<HTMLButtonElement>(".chronote-footer-actions button")!.click();
   await vi.waitFor(() => expect(view.contentEl.textContent).toContain("磁盘已满"));
   expect(view.contentEl.querySelector(".chronote-status")?.getAttribute("data-state")).toBe("error");
   expect(editor.state.doc.toString()).toBe("重要的内容");

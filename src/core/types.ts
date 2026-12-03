@@ -5,7 +5,10 @@ export interface CaptureSettings {
  newNoteFolderPath: string;
 }
 
+export type ThemeId = "paper" | "midnight" | "system";
+
 export interface CaptureViewSettings extends CaptureSettings {
+ theme: ThemeId;
  autoStartBall: boolean;
  ballExecutable: string;
  alwaysOnTop: boolean;
@@ -18,6 +21,7 @@ export interface CaptureViewSettings extends CaptureSettings {
 }
 
 export type CaptureViewSettingsPatch = Partial<Pick<CaptureViewSettings,
+ "theme" |
  "autoStartBall" | "ballExecutable" | "ballBreathing" | "ballSnapToEdge" |
  "alwaysOnTop" | "hideTabBar" | "autoHideAfterArchive" | "opacity" | "windowMotion">>;
 

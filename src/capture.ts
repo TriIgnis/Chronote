@@ -5,6 +5,8 @@ import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { EditorView, keymap, placeholder } from "@codemirror/view";
 import { DraftStore } from "./storage/DraftStore";
 import { CaptureViewSettings, CaptureViewSettingsPatch } from "./core/types";
+import { ThemeManager } from "./theme/ThemeManager";
+import { DEFAULT_THEME, THEME_LABELS } from "./theme/DesignTokens";
 import { archivePath, localParts, saveEntry } from "./storage/ArchiveService";
 import { inlinePreview } from "./editor/inline-preview";
 import { readOnlyExtension } from "./editor/read-only";
@@ -37,14 +39,16 @@ export class CaptureView extends ItemView {
   const root = this.contentEl;
   root.empty();
   root.addClass("chronote-view");
+  ThemeManager.apply(root, this.getSettings().theme);
   this.card = root.createDiv({ cls: "chronote-card" });
-  const header = this.card.createDiv({ cls: "chronote-heading" });
-  const headingRow = header.createDiv({ cls: "chronote-heading-row" });
-  const brand = headingRow.createDiv({ cls: "chronote-brand" });
+  const header = this.card.createEl("header", { cls: "chronote-heading" });
+  const brand = header.createDiv({ cls: "chronote-brand" });
   const logo = brand.createEl("span", { cls: "chronote-brand-icon", attr: { "aria-hidden": "true" } });
   setIcon(logo, "file-text");
-  brand.createEl("h2", { text: "Chronote" });
-  const headingActions = headingRow.createDiv({ cls: "chronote-heading-actions" });
+  const headingText = brand.createDiv({ cls: "chronote-heading-text" });
+  headingText.createEl("h2", { text: "Chronote" });
+  this.target = headingText.createEl("p", { cls: "chronote-target-label" });
+  const headingActions = header.createDiv({ cls: "chronote-heading-actions" });
   this.settingsButton = headingActions.createEl("button", { cls: "chronote-icon-button chronote-settings-trigger", attr: {
    type: "button", "aria-label": "悬浮球和窗口设置", title: "更多操作和悬浮球设置", "aria-expanded": "false",
   } });
@@ -56,7 +60,6 @@ export class CaptureView extends ItemView {
   this.registerDomEvent(this.settingsPanel, "keydown", (event: KeyboardEvent) => {
    if (event.key === "Escape") { event.stopPropagation(); this.toggleQuickSettings(false); this.settingsButton.focus(); }
   });
-  this.target = header.createEl("p", { cls: "chronote-target-label" });
   const editorHost = this.card.createDiv({ cls: "chronote-editor" });
   const pendingArchive = !!this.drafts.current?.archivePath;
   this.editorView = new EditorView({
@@ -64,15 +67,22 @@ export class CaptureView extends ItemView {
    parent: editorHost,
    root: editorHost.ownerDocument,
   });
-  const footer = this.card.createDiv({ cls: "chronote-footer" });
-  const footerInfo = footer.createDiv({ cls: "chronote-footer-info" });
-  this.status = footerInfo.createEl("span", { cls: "chronote-status", text: "等待输入" });
+  const footer = this.card.createEl("footer", { cls: "chronote-footer" });
+  const captureTools = footer.createDiv({ cls: "chronote-capture-tools" });
+  captureTools.createEl("button", { cls: "chronote-quick-option", text: "类型", attr: {
+   type: "button", "aria-label": "记录类型", title: "记录类型将在后续版本开放", disabled: "",
+  } });
+  captureTools.createEl("button", { cls: "chronote-quick-option", text: "空白模板", attr: {
+   type: "button", "aria-label": "模板", title: "模板将在后续版本开放", disabled: "",
+  } });
+  const footerMain = footer.createDiv({ cls: "chronote-footer-main" });
+  const footerInfo = footerMain.createDiv({ cls: "chronote-footer-info" });
+  this.status = footerInfo.createEl("span", { cls: "chronote-status", text: "等待输入", attr: { role: "status" } });
   this.status.dataset.state = "empty";
-  this.status.setAttribute("aria-live", "polite");
   this.footerTarget = footerInfo.createEl("span", { cls: "chronote-footer-target" });
-  const footerActions = footer.createDiv({ cls: "chronote-footer-actions" });
+  const footerActions = footerMain.createDiv({ cls: "chronote-footer-actions" });
   footerActions.createEl("span", { cls: "chronote-shortcut", text: "Ctrl / ⌘ + Enter" });
-  this.button = footerActions.createEl("button", { text: "归档", cls: "mod-cta" });
+  this.button = footerActions.createEl("button", { text: "归档", cls: "mod-cta", attr: { type: "button" } });
   this.refreshTarget();
   if (this.drafts.current?.content) {
    this.setStatus("saved", this.drafts.current.archivePath ? "上次归档尚未完成，请点击完成归档" : "已恢复未归档草稿");
@@ -144,6 +154,20 @@ export class CaptureView extends ItemView {
 
   const windowSection = panel.createDiv({ cls: "chronote-settings-section" });
   windowSection.createEl("h3", { text: "记录窗口" });
+  const themeLabel = windowSection.createEl("label", { cls: "chronote-setting-field" });
+  themeLabel.createEl("span", { text: "速记主题" });
+  const theme = themeLabel.createEl("select", { attr: { "aria-label": "速记主题" } });
+  for (const [value, text] of Object.entries(THEME_LABELS)) {
+   theme.createEl("option", { text, attr: { value } });
+  }
+  theme.value = ThemeManager.isTheme(settings.theme) ? settings.theme : DEFAULT_THEME;
+  this.registerDomEvent(theme, "change", async () => {
+   const value = theme.value;
+   if (!ThemeManager.isTheme(value)) return;
+   theme.disabled = true;
+   try { await this.persistSettings({ theme: value }); }
+   finally { theme.disabled = false; }
+  });
   this.addToggle(windowSection, "窗口置顶", settings.alwaysOnTop, value => this.persistSettings({ alwaysOnTop: value }));
   this.addToggle(windowSection, "隐藏标签栏", settings.hideTabBar, value => this.persistSettings({ hideTabBar: value }));
   this.addToggle(windowSection, AUTO_HIDE_LABEL, settings.autoHideAfterArchive === true,
@@ -196,6 +220,8 @@ export class CaptureView extends ItemView {
   if (output) output.setText(`${Math.round(settings.opacity * 100)}%`);
   const motion = this.settingsPanel.querySelector<HTMLSelectElement>("select[aria-label='窗口动效']");
   if (motion) motion.value = settings.windowMotion ?? "system";
+  const theme = this.settingsPanel.querySelector<HTMLSelectElement>("select[aria-label='速记主题']");
+  if (theme) theme.value = ThemeManager.isTheme(settings.theme) ? settings.theme : DEFAULT_THEME;
  }
  private toggleQuickSettings(force?: boolean) {
   const open = force ?? this.settingsPanel.hidden;
@@ -209,6 +235,7 @@ export class CaptureView extends ItemView {
   } catch (error) {
    this.setStatus("error", `设置保存失败：${error instanceof Error ? error.message : String(error)}`);
    this.syncQuickSettings();
+   this.refreshTarget();
   }
  }
  async onClose() {
@@ -225,12 +252,15 @@ export class CaptureView extends ItemView {
  refreshTarget() {
   if (!this.target) return;
   const settings = this.getSettings();
+  ThemeManager.apply(this.contentEl, settings.theme);
   this.contentEl.dataset.windowMotion = settings.windowMotion ?? "system";
   const pending = this.drafts.current?.archivePath;
   const destination = settings.captureMode === "note" ? settings.targetNote : settings.captureMode === "new" ? settings.newNoteFolderPath : settings.logFolder;
   const mode = settings.captureMode === "daily" ? "每日日志" : settings.captureMode === "note" ? "指定笔记" : "新建笔记";
   this.target.setText(`${this.vaultApp.vault.getName()} · ${mode}`);
-  this.footerTarget?.setText(pending ? `待完成 · ${pending}` : `保存至 ${destination || "/"}`);
+  const target = pending ? `待完成 · ${pending}` : `保存至 ${destination || "/"}`;
+  this.footerTarget.setText(target);
+  this.footerTarget.title = target;
  }
  focusEditor() { this.refreshTarget(); if (this.settingsPanel?.hidden !== false) this.editorView?.focus(); }
  setWindowTransition(state: "opening" | "closing" | null, nativeBounds = false, duration = 300) {

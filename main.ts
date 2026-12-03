@@ -1,10 +1,12 @@
 import { CAPTURE_VIEW_TYPE, CaptureView } from "./src/capture";
-import { CaptureSettings, CaptureState, CaptureTrigger, CaptureViewSettingsPatch, ScreenBounds } from "./src/core/types";
+import { CaptureSettings, CaptureState, CaptureTrigger, CaptureViewSettings, CaptureViewSettingsPatch, ScreenBounds } from "./src/core/types";
 import { migratePluginData, PluginDataStore } from "./src/storage/PluginDataStore";
 import { DraftRecord, DraftStore } from "./src/storage/DraftStore";
 import { CaptureStateStream, createToggleHandler } from "./src/ipc/LocalServer";
 import { vaultIdentity } from "./src/ipc/VaultIdentity";
-import { clampBounds, interpolateBounds, windowBoundsAroundAnchor, WorkArea } from "./src/window/WindowBounds";
+import { clampBounds, interpolateBounds, preferredCaptureBounds, windowBoundsAroundAnchor, WorkArea } from "./src/window/WindowBounds";
+import { ThemeManager } from "./src/theme/ThemeManager";
+import { DEFAULT_THEME } from "./src/theme/DesignTokens";
 import {
 	App,
 	FuzzySuggestModal,
@@ -35,7 +37,7 @@ interface ElectronScreen {
 const LEFT_PANEL_VIEW = "file-explorer";
 const RIGHT_PANEL_VIEW = "backlink";
 
-interface FloatingNotesSettings extends CaptureSettings {
+interface FloatingNotesSettings extends CaptureViewSettings {
 	ballExecutable: string;
 	autoStartBall: boolean;
 	ballBreathing: boolean;
@@ -64,6 +66,7 @@ interface FloatingNotesSettings extends CaptureSettings {
 }
 
 const DEFAULT_SETTINGS: FloatingNotesSettings = {
+ theme: DEFAULT_THEME,
 	ballExecutable: "",
 	autoStartBall: true,
 	ballBreathing: true,
@@ -455,7 +458,7 @@ export default class FloatingNotesPlugin extends Plugin {
 	private async showPopoutFrom(anchor: ScreenBounds | null) {
 		const bw = this.popoutBW;
 		if (!bw || bw.isDestroyed()) return;
-		const saved = this.steadyBounds ?? this.settings.bounds ?? { ...readWindowBounds(bw), width: 440, height: 380 };
+		const saved = preferredCaptureBounds(readWindowBounds(bw), this.settings.bounds ?? this.steadyBounds);
 		const target = anchor ? windowBoundsAroundAnchor(anchor, saved, this.workAreaFor(anchor))
 			: clampBounds(saved, this.workAreaFor(saved));
 		this.steadyBounds = target;
@@ -593,6 +596,7 @@ export default class FloatingNotesPlugin extends Plugin {
 		}
 		const { draft, ...settings } = saved ?? {};
 		this.settings = Object.assign({}, DEFAULT_SETTINGS, settings);
+		if (!ThemeManager.isTheme(this.settings.theme)) this.settings.theme = DEFAULT_SETTINGS.theme;
 		this.dataStore = new PluginDataStore({ ...settings, schemaVersion: 1, draft: draft ?? null }, data => this.saveData(data));
 		this.draftStore = new DraftStore(draft?.schemaVersion === 1 ? draft : null, value => this.dataStore.update({ draft: value }));
 	}
