@@ -8,6 +8,7 @@ export interface DraftRecord {
  targetPath: string;
  archivePath?: string;
  archiveTime?: string;
+ archiveTimestamp?: string;
 }
 
 export class DraftStore {
@@ -37,10 +38,10 @@ export class DraftStore {
   await this.write(snapshot);
   if (snapshot === this.current) { this.dirty = false; this.onSaved(); }
  }
- async prepareArchive(path: string, time: string, targetMode: DraftRecord["targetMode"]): Promise<DraftRecord> {
+ async prepareArchive(path: string, time: string, targetMode: DraftRecord["targetMode"], archiveTimestamp = new Date().toISOString()): Promise<DraftRecord> {
   if (!this.current) throw new Error("没有可归档的草稿");
   if (!this.current.archivePath) {
-   this.current = { ...this.current, targetMode, archivePath: path, archiveTime: time };
+   this.current = { ...this.current, targetMode, archivePath: path, archiveTime: time, archiveTimestamp };
    this.dirty = true;
   }
   const snapshot = this.current;

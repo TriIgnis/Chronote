@@ -17,4 +17,35 @@ describe("plugin settings migration", () => {
  it("does not overwrite a malformed root data value", () => {
   expect(() => migratePluginData(["valuable"] as unknown as Record<string, unknown>)).toThrow("插件数据无效");
  });
+ it("accepts an archived legacy draft without the optional History timestamp", () => {
+  const draft = {
+   schemaVersion: 1,
+   draftId: "f4ed7bd6-93c1-4dc0-bb53-76c29c7d1e3c",
+   content: "legacy draft",
+   createdAt: "2026-11-29T10:00:00.000Z",
+   updatedAt: "2026-11-29T10:01:00.000Z",
+   targetMode: "note",
+   targetPath: "Inbox.md",
+   archivePath: "Inbox.md",
+   archiveTime: "10:01:00",
+  };
+
+  expect(migratePluginData({ draft })).toMatchObject({ schemaVersion: 1, draft });
+ });
+ it("preserves a valid ISO timestamp on a pending archive", () => {
+  const draft = {
+   schemaVersion: 1,
+   draftId: "f4ed7bd6-93c1-4dc0-bb53-76c29c7d1e3c",
+   content: "pending archive",
+   createdAt: "2026-11-29T10:00:00.000Z",
+   updatedAt: "2026-11-29T10:01:00.000Z",
+   targetMode: "note",
+   targetPath: "Inbox.md",
+   archivePath: "Inbox.md",
+   archiveTime: "10:01:00",
+   archiveTimestamp: "2026-11-29T10:01:00.123Z",
+  };
+
+  expect(migratePluginData({ draft })).toMatchObject({ schemaVersion: 1, draft });
+ });
 });

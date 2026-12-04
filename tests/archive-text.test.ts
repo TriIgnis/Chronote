@@ -12,4 +12,22 @@ describe("archive retry", () => {
   const twice = appendEntry(once, "idea", "09:10:11", "second");
   expect(twice.match(/## 09:10:11/g)).toHaveLength(2);
  });
+ it("stores an optional exact timestamp without changing the UUID idempotency marker", () => {
+  const timestamp = "2026-12-04T09:10:11.000Z";
+  const entry = appendEntry("", "idea", "17:10:11", "f4ed7bd6-93c1-4dc0-bb53-76c29c7d1e3c", timestamp);
+
+  expect(entry).toBe([
+   "<!-- chronote:f4ed7bd6-93c1-4dc0-bb53-76c29c7d1e3c -->",
+   "<!-- chronote-time:2026-12-04T09:10:11.000Z -->",
+   "## 17:10:11",
+   "",
+   "idea",
+   "",
+  ].join("\n"));
+  expect(appendEntry(entry, "idea", "17:10:11", "f4ed7bd6-93c1-4dc0-bb53-76c29c7d1e3c", timestamp)).toBe(entry);
+ });
+ it("ignores invalid optional timestamp metadata", () => {
+  expect(appendEntry("", "idea", "09:10:11", "draft-123", "yesterday"))
+   .toBe("<!-- chronote:draft-123 -->\n## 09:10:11\n\nidea\n");
+ });
 });

@@ -331,10 +331,11 @@ export class CaptureView extends ItemView {
     this.drafts.edit(text, settings.captureMode, settings.captureMode === "note" ? settings.targetNote : settings.captureMode === "new" ? settings.newNoteFolderPath : settings.logFolder);
    }
    const current = this.drafts.current!;
-   const { day, time } = localParts(new Date());
+   const archiveDate = new Date();
+   const { day, time } = localParts(archiveDate);
    const settings = { ...this.getSettings() };
    const path = current.archivePath ?? archivePath(settings, current, day, time);
-   const snapshot = await this.drafts.prepareArchive(path, time, settings.captureMode);
+   const snapshot = await this.drafts.prepareArchive(path, time, settings.captureMode, archiveDate.toISOString());
    this.refreshTarget();
    const file = await saveEntry(this.vaultApp, snapshot);
    const cleared = await this.drafts.clearIfUnchanged(snapshot);

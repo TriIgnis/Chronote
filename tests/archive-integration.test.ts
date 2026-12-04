@@ -43,6 +43,18 @@ describe("Vault archive integration", () => {
   await saveEntry({ vault } as never, newDraft);
   expect(entries.get("Notes/new.md")!.text.match(/工作记录/g)).toHaveLength(1);
  });
+ it("writes the prepared ISO timestamp so History can recover it after a retry", async () => {
+  const { vault, entries } = vaultFixture();
+  const timestamp = "2026-11-29T15:59:59.321Z";
+  const timestampedDraft = { ...draft, archiveTimestamp: timestamp };
+
+  await saveEntry({ vault } as never, timestampedDraft);
+  await saveEntry({ vault } as never, timestampedDraft);
+
+  const text = entries.get(draft.archivePath!)!.text;
+  expect(text.match(/chronote-time:2026-11-29T15:59:59\.321Z/g)).toHaveLength(1);
+  expect(text.match(/工作记录/g)).toHaveLength(1);
+ });
  it("keeps both records when separate drafts target the same daily file", async () => {
   const { vault, entries } = vaultFixture();
   await Promise.all([

@@ -13,7 +13,7 @@ export function migratePluginData(saved: Record<string, unknown> | null): Record
  if (draft != null) {
   if (typeof draft !== "object" || Array.isArray(draft)) throw new Error("Chronote 草稿数据无效，请先备份插件数据。");
   const record = draft as Record<string, unknown>;
-  if (record.schemaVersion !== 1 || typeof record.draftId !== "string" || typeof record.content !== "string" || typeof record.createdAt !== "string" || typeof record.updatedAt !== "string" || !["daily", "note", "new"].includes(String(record.targetMode)) || typeof record.targetPath !== "string" || (record.archivePath !== undefined && (typeof record.archivePath !== "string" || typeof record.archiveTime !== "string"))) {
+  if (record.schemaVersion !== 1 || typeof record.draftId !== "string" || typeof record.content !== "string" || typeof record.createdAt !== "string" || typeof record.updatedAt !== "string" || !["daily", "note", "new"].includes(String(record.targetMode)) || typeof record.targetPath !== "string" || (record.archivePath !== undefined && (typeof record.archivePath !== "string" || typeof record.archiveTime !== "string")) || (record.archiveTimestamp !== undefined && typeof record.archiveTimestamp !== "string")) {
    throw new Error("Chronote 草稿数据无效，请先备份插件数据。");
   }
  }

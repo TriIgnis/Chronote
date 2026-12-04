@@ -78,6 +78,21 @@ describe("draft storage", () => {
   expect(prepared.archivePath).toBe("Logs/2026-11-29.md");
   expect(prepared.archiveTime).toBe("23:59:59");
  });
+ it("persists the original ISO archive time across retries", async () => {
+  let disk: any = null;
+  const store = new DraftStore(null, async draft => { disk = draft; });
+  store.edit("idea", "note", "Inbox.md");
+  const timestamp = "2026-12-04T09:10:11.123Z";
+  const prepared = await store.prepareArchive("Inbox.md", "17:10:11", "note", timestamp);
+  const recovered = new DraftStore(disk, async draft => { disk = draft; });
+
+  const retried = await recovered.prepareArchive("Other.md", "18:00:00", "daily", "2026-12-04T10:00:00.000Z");
+
+  expect(prepared.archiveTimestamp).toBe(timestamp);
+  expect(retried.archivePath).toBe("Inbox.md");
+  expect(retried.archiveTime).toBe("17:10:11");
+  expect(retried.archiveTimestamp).toBe(timestamp);
+ });
  it("retains the draft when clearing an archived entry fails", async () => {
   let disk: any = null;
   const store = new DraftStore(null, async draft => { if (!draft) throw new Error("disk full"); disk = draft; });

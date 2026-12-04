@@ -50,7 +50,7 @@ export async function saveEntry(app: App, draft: DraftRecord): Promise<TFile> {
  let file = app.vault.getAbstractFileByPath(path);
  if (file && !(file instanceof TFile)) throw new Error(`目标路径不是笔记：${path}`);
  if (!file) {
-  try { return await app.vault.create(path, appendEntry("", draft.content, draft.archiveTime!, draft.draftId)); }
+  try { return await app.vault.create(path, appendEntry("", draft.content, draft.archiveTime!, draft.draftId, draft.archiveTimestamp)); }
   catch (error) {
    file = app.vault.getAbstractFileByPath(path);
    if (!(file instanceof TFile)) throw error;
@@ -60,6 +60,6 @@ export async function saveEntry(app: App, draft: DraftRecord): Promise<TFile> {
  if (draft.targetMode === "new" && !(await app.vault.read(file)).includes(archiveMarker(draft.draftId))) {
   throw new Error(`目标文件已存在：${path}`);
  }
- await app.vault.process(file, current => appendEntry(current, draft.content, draft.archiveTime!, draft.draftId));
+ await app.vault.process(file, current => appendEntry(current, draft.content, draft.archiveTime!, draft.draftId, draft.archiveTimestamp));
  return file;
 }
