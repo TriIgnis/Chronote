@@ -43,6 +43,8 @@ function historyFixture() {
    "# 项目进度",
    "整理本周工作，完成 History 首版。",
    "",
+   "稍后复核空间关系任务的表现。",
+   "",
   ].join("\n"),
   "Inbox.md": [
    `<!-- chronote:${secondId} -->`,
@@ -107,15 +109,68 @@ describe("HistoryView", () => {
 
   filterButton(view, "全部")?.click();
   const search = view.contentEl.querySelector<HTMLInputElement>("[aria-label='搜索 Chronote 历史记录']")!;
-  search.value = "空间 关系";
+  search.value = "模型 空间";
   search.dispatchEvent(new Event("input", { bubbles: true }));
   expect(view.contentEl.querySelectorAll(".chronote-history-record")).toHaveLength(1);
   expect(view.contentEl.querySelector(".chronote-history-record-title")?.textContent).toBe("研究想法");
-  expect(view.contentEl.querySelector(".chronote-history-record-summary mark")?.textContent).toBe("空间");
+  expect(view.contentEl.querySelector(".chronote-history-record-summary mark")?.textContent).toBe("模型");
 
   search.value = "不存在";
   search.dispatchEvent(new Event("input", { bubbles: true }));
   expect(view.contentEl.querySelector(".chronote-history-empty")?.textContent).toContain("没有找到匹配");
+  await view.onClose();
+ });
+
+ it("shows matching body context when the match is outside the summary", async () => {
+  const fixture = historyFixture();
+  const indexer = new HistoryIndexer(fixture.app);
+  const view = new HistoryView({} as never, fixture.app, indexer, () => "paper", { openSource: async () => {} });
+  await view.onOpen();
+  await indexer.initialize();
+
+  const search = view.contentEl.querySelector<HTMLInputElement>("[aria-label='搜索 Chronote 历史记录']")!;
+  search.value = "空间关系";
+  search.dispatchEvent(new Event("input", { bubbles: true }));
+
+  const excerpt = view.contentEl.querySelector(".chronote-history-record-summary")?.textContent;
+  expect(excerpt).toContain("稍后复核空间关系任务的表现。");
+  expect(view.contentEl.querySelector(".chronote-history-record-summary mark")?.textContent).toBe("空间关系");
+  await view.onClose();
+ });
+
+ it("shows body context when different search terms match the summary and body", async () => {
+  const fixture = historyFixture();
+  const indexer = new HistoryIndexer(fixture.app);
+  const view = new HistoryView({} as never, fixture.app, indexer, () => "paper", { openSource: async () => {} });
+  await view.onOpen();
+  await indexer.initialize();
+
+  const search = view.contentEl.querySelector<HTMLInputElement>("[aria-label='搜索 Chronote 历史记录']")!;
+  search.value = "项目 复核";
+  search.dispatchEvent(new Event("input", { bubbles: true }));
+
+  const excerpt = view.contentEl.querySelector(".chronote-history-record-summary")?.textContent;
+  expect(view.contentEl.querySelectorAll(".chronote-history-record")).toHaveLength(1);
+  expect(excerpt).toContain("复核空间关系任务的表现。");
+  await view.onClose();
+ });
+
+ it("filters by a custom date range while preserving unknown dates in the unfiltered timeline", async () => {
+  const fixture = historyFixture();
+  const indexer = new HistoryIndexer(fixture.app);
+  const view = new HistoryView({} as never, fixture.app, indexer, () => "paper", { openSource: async () => {} });
+  await view.onOpen();
+  await indexer.initialize();
+
+  const start = view.contentEl.querySelector<HTMLInputElement>("[aria-label='起始日期']")!;
+  const end = view.contentEl.querySelector<HTMLInputElement>("[aria-label='结束日期']")!;
+  start.value = currentDateKey();
+  start.dispatchEvent(new Event("change", { bubbles: true }));
+  end.value = currentDateKey();
+  end.dispatchEvent(new Event("change", { bubbles: true }));
+
+  expect(view.contentEl.querySelectorAll(".chronote-history-record")).toHaveLength(1);
+  expect(view.contentEl.querySelector("[data-date='unknown']")).toBeNull();
   await view.onClose();
  });
 

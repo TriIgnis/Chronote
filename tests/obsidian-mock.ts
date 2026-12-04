@@ -7,6 +7,12 @@ export class Component { load() {} unload() {} }
 export class MarkdownRenderer {
  static async render(_app: unknown, markdown: string, element: HTMLElement) { element.textContent = markdown; }
 }
+export class MarkdownView {
+ mode: "source" | "preview" = "source";
+ editor: { setCursor: (position: { line: number; ch: number }) => void; scrollIntoView: (range: unknown, center?: boolean) => void; focus: () => void };
+ constructor(editor = { setCursor: (_position: { line: number; ch: number }) => {}, scrollIntoView: (_range: unknown, _center?: boolean) => {}, focus: () => {} }) { this.editor = editor; }
+ getMode() { return this.mode; }
+}
 export class Scope {
  private handlers = new Map<string, (event: KeyboardEvent) => unknown>();
  constructor(private parent?: Scope) {}

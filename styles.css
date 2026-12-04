@@ -434,6 +434,10 @@ body.chronote-card-only .chronote-heading-actions {
 .chronote-history-search-wrap input:focus { outline: 0; box-shadow: none; }
 .chronote-history-search-wrap:focus-within { border-color: var(--chronote-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--chronote-accent) 18%, transparent); }
 .chronote-history-shortcut { color: var(--chronote-muted); font-size: var(--font-ui-smaller); white-space: nowrap; }
+.chronote-history-date-range { display: flex; align-items: center; gap: 9px; padding: 8px 2px 0; }
+.chronote-history-date-field { display: flex; align-items: center; gap: 6px; color: var(--chronote-muted); font-size: var(--font-ui-smaller); }
+.chronote-history-date-field input { width: 132px; min-height: 29px; padding: 2px 7px; border: 1px solid var(--chronote-line); border-radius: 8px; background: var(--chronote-surface); color: var(--chronote-ink); font: inherit; }
+.chronote-history-date-field input:focus-visible { outline: 2px solid var(--chronote-accent); outline-offset: 1px; }
 .chronote-history-filters { display: flex; align-items: center; gap: 5px; padding: 12px 0 7px; }
 .chronote-history-filter { min-height: 29px; padding: 0 11px; border: 1px solid transparent; border-radius: 999px; background: transparent; color: var(--chronote-muted); font-size: var(--font-ui-small); cursor: pointer; }
 .chronote-history-filter:hover { background: var(--chronote-tint); color: var(--chronote-ink); }
@@ -488,6 +492,7 @@ body.chronote-history-popout .workspace-leaf-content[data-type="chronote-history
 	.chronote-history-view { padding: 8px; }
 	.chronote-history-shortcut { display: none; }
 	.chronote-history-record-file { display: none; }
+	.chronote-history-date-field input { width: 120px; }
 	.chronote-history-detail-header { gap: 5px; }
 	.chronote-history-source-button { padding: 0 7px; }
 }

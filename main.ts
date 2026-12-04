@@ -412,25 +412,42 @@ export default class FloatingNotesPlugin extends Plugin {
 	}
 
 	private async openHistorySource(record: HistoryRecord): Promise<void> {
-		let file = this.app.vault.getAbstractFileByPath(record.filePath);
-		let markdown = file instanceof TFile ? await this.app.vault.cachedRead(file) : null;
-		let confirmed = markdown && file instanceof TFile
-			? parseHistoryFile(file.path, markdown).find(entry => entry.id.toLowerCase() === record.id.toLowerCase())
-			: undefined;
+		const checkedPaths = new Set<string>();
+		const confirmInFile = async (candidate: TFile): Promise<{ file: TFile; record: HistoryRecord } | null> => {
+			if (checkedPaths.has(candidate.path)) return null;
+			checkedPaths.add(candidate.path);
+			try {
+				const markdown = await this.app.vault.cachedRead(candidate);
+				const match = parseHistoryFile(candidate.path, markdown)
+					.find(entry => entry.id.toLowerCase() === record.id.toLowerCase());
+				return match ? { file: candidate, record: match } : null;
+			} catch {
+				return null;
+			}
+		};
+
+		let confirmed: { file: TFile; record: HistoryRecord } | null = null;
+		const original = this.app.vault.getAbstractFileByPath(record.filePath);
+		if (original instanceof TFile) confirmed = await confirmInFile(original);
 
 		if (!confirmed) {
 			const indexed = this.historyIndexer?.getById(record.id);
 			if (indexed && indexed.filePath !== record.filePath) {
-				file = this.app.vault.getAbstractFileByPath(indexed.filePath);
-				markdown = file instanceof TFile ? await this.app.vault.cachedRead(file) : null;
-				confirmed = markdown && file instanceof TFile
-					? parseHistoryFile(file.path, markdown).find(entry => entry.id.toLowerCase() === record.id.toLowerCase())
-					: undefined;
+				const indexedFile = this.app.vault.getAbstractFileByPath(indexed.filePath);
+				if (indexedFile instanceof TFile) confirmed = await confirmInFile(indexedFile);
 			}
 		}
 
-		if (!(file instanceof TFile) || !confirmed) throw new Error("记录已移动或不存在，请刷新 History 后重试。");
-		const line = confirmed.startLine;
+		if (!confirmed) {
+			for (const candidate of this.app.vault.getMarkdownFiles()) {
+				confirmed = await confirmInFile(candidate);
+				if (confirmed) break;
+			}
+		}
+
+		if (!confirmed) throw new Error("记录已移动或不存在，请刷新 History 后重试。");
+		const { file } = confirmed;
+		const line = confirmed.record.startLine;
 		const leaf = this.app.workspace.getLeaf("tab");
 		await leaf.openFile(file);
 		if (leaf.view instanceof MarkdownView && leaf.view.getMode() !== "source") {

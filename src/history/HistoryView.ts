@@ -72,6 +72,25 @@ function highlightText(element: HTMLElement, text: string, query: string): void 
 	if (cursor < text.length) element.appendChild(document.createTextNode(text.slice(cursor)));
 }
 
+function matchingExcerpt(record: HistoryRecord, query: string): string {
+	const terms = query.trim().split(/\s+/).filter(Boolean);
+	const summary = record.summary.toLocaleLowerCase();
+	if (terms.length === 0 || terms.every(term => summary.includes(term.toLocaleLowerCase()))) {
+		return record.summary || "打开记录以阅读完整内容。";
+	}
+	const lowered = record.content.toLocaleLowerCase();
+	const firstMatch = terms
+		.map(term => lowered.indexOf(term.toLocaleLowerCase()))
+		.filter(index => index >= 0)
+		.sort((left, right) => left - right)[0];
+	if (firstMatch === undefined) return record.summary || "打开记录以阅读完整内容。";
+
+	const start = Math.max(0, firstMatch - 64);
+	const end = Math.min(record.content.length, firstMatch + 112);
+	const excerpt = record.content.slice(start, end).replace(/\s+/g, " ").trim();
+	return `${start > 0 ? "…" : ""}${excerpt}${end < record.content.length ? "…" : ""}`;
+}
+
 export class HistoryView extends ItemView {
 	private shell!: HTMLElement;
 	private timelinePage!: HTMLElement;
@@ -80,6 +99,8 @@ export class HistoryView extends ItemView {
 	private detailPage!: HTMLElement;
 	private status!: HTMLElement;
 	private searchInput!: HTMLInputElement;
+	private dateFromInput!: HTMLInputElement;
+	private dateToInput!: HTMLInputElement;
 	private readonly filterButtons = new Map<HistoryFilter, HTMLButtonElement>();
 	private activeFilter: HistoryFilter = "all";
 	private visibleLimit = PAGE_SIZE;
@@ -185,6 +206,8 @@ export class HistoryView extends ItemView {
 		this.detailPage?.removeEventListener("click", this.onDetailClick);
 		this.scrollHost?.removeEventListener("scroll", this.onScroll);
 		this.searchInput?.removeEventListener("input", this.onSearch);
+		this.dateFromInput?.removeEventListener("change", this.onSearch);
+		this.dateToInput?.removeEventListener("change", this.onSearch);
 		this.detailComponent?.unload();
 		this.detailComponent = null;
 		this.contentEl.ownerDocument.body.classList.remove("chronote-history-popout");
@@ -208,13 +231,22 @@ export class HistoryView extends ItemView {
 			autocomplete: "off", spellcheck: "false",
 		} });
 		const shortcut = searchWrap.createEl("span", { cls: "chronote-history-shortcut", text: "Ctrl / ⌘ F", attr: { "aria-hidden": "true" } });
+		const dateRange = this.timelinePage.createDiv({ cls: "chronote-history-date-range" });
+		const fromLabel = dateRange.createEl("label", { cls: "chronote-history-date-field" });
+		fromLabel.createEl("span", { text: "从" });
+		this.dateFromInput = fromLabel.createEl("input", { attr: { type: "date", "aria-label": "起始日期" } });
+		const toLabel = dateRange.createEl("label", { cls: "chronote-history-date-field" });
+		toLabel.createEl("span", { text: "至" });
+		this.dateToInput = toLabel.createEl("input", { attr: { type: "date", "aria-label": "结束日期" } });
+		this.dateFromInput.addEventListener("change", this.onSearch);
+		this.dateToInput.addEventListener("change", this.onSearch);
 		const filters = this.timelinePage.createEl("nav", { cls: "chronote-history-filters", attr: { "aria-label": "按日期筛选" } });
 		for (const [filter, label] of [["all", "全部"], ["today", "今天"], ["week", "本周"], ["month", "本月"]] as Array<[HistoryFilter, string]>) {
 			const button = filters.createEl("button", { cls: "chronote-history-filter", text: label, attr: {
 				type: "button", "aria-pressed": String(filter === this.activeFilter),
 			} });
 			this.filterButtons.set(filter, button);
-			this.registerDomEvent(button, "click", () => {
+			button.addEventListener("click", () => {
 				this.activeFilter = filter;
 				this.visibleLimit = PAGE_SIZE;
 				this.selectedIndex = -1;
@@ -226,7 +258,7 @@ export class HistoryView extends ItemView {
 		this.scrollHost = this.timelinePage.createDiv({ cls: "chronote-history-scroll", attr: { tabindex: "0", "aria-label": "历史记录时间线" } });
 		this.timelineHost = this.scrollHost.createDiv({ cls: "chronote-history-timeline" });
 		this.moreButton = this.scrollHost.createEl("button", { cls: "chronote-history-more", text: "加载更多", attr: { type: "button" } });
-		this.registerDomEvent(this.moreButton, "click", () => this.showMore());
+		this.moreButton.addEventListener("click", () => this.showMore());
 	}
 
 	private moreButton!: HTMLButtonElement;
@@ -238,8 +270,18 @@ export class HistoryView extends ItemView {
 	private recordsForView(): HistoryRecord[] {
 		const terms = this.searchInput.value.toLocaleLowerCase().split(/\s+/).filter(Boolean);
 		return this.indexer.getRecords().filter(record =>
-			isRecordInFilter(record, this.activeFilter) && terms.every(term => record.searchText.includes(term))
+			isRecordInFilter(record, this.activeFilter) &&
+			this.isWithinDateRange(record) &&
+			terms.every(term => record.searchText.includes(term))
 		);
+	}
+
+	private isWithinDateRange(record: HistoryRecord): boolean {
+		const from = this.dateFromInput?.value ?? "";
+		const to = this.dateToInput?.value ?? "";
+		if (!from && !to) return true;
+		if (!record.dateKey) return false;
+		return (!from || record.dateKey >= from) && (!to || record.dateKey <= to);
 	}
 
 	private renderTimeline(): void {
@@ -299,7 +341,7 @@ export class HistoryView extends ItemView {
 		const title = body.createEl("h3", { cls: "chronote-history-record-title" });
 		highlightText(title, record.title, this.searchInput.value);
 		const summary = body.createEl("p", { cls: "chronote-history-record-summary" });
-		highlightText(summary, record.summary || "打开记录以阅读完整内容。", this.searchInput.value);
+		highlightText(summary, matchingExcerpt(record, this.searchInput.value), this.searchInput.value);
 	}
 
 	private statusText(total: number, visible: number): string {
@@ -400,6 +442,11 @@ export class HistoryView extends ItemView {
 			} else if (this.searchInput.value) {
 				event.preventDefault();
 				this.searchInput.value = "";
+				this.onSearch();
+			} else if (this.dateFromInput.value || this.dateToInput.value) {
+				event.preventDefault();
+				this.dateFromInput.value = "";
+				this.dateToInput.value = "";
 				this.onSearch();
 			}
 			return;
