@@ -241,6 +241,36 @@ describe("capture view drafts", () => {
   expect(editor.state.doc.toString()).toContain("中文");
   await view.onClose();
  });
+ it("marks native bounds motion for compositor-friendly card animation", async () => {
+  const view = new CaptureView({} as never, app, () => settings, new DraftStore(null, async () => {}));
+  await view.onOpen();
+  const card = view.contentEl.querySelector<HTMLElement>(".chronote-card")!;
+  const heading = card.querySelector<HTMLElement>(".chronote-heading")!;
+  const editor = card.querySelector<HTMLElement>(".chronote-editor")!;
+  const footer = card.querySelector<HTMLElement>(".chronote-footer")!;
+  vi.spyOn(heading, "getBoundingClientRect").mockReturnValue({ height: 58 } as DOMRect);
+  vi.spyOn(editor, "getBoundingClientRect").mockReturnValue({ height: 274 } as DOMRect);
+  vi.spyOn(footer, "getBoundingClientRect").mockReturnValue({ height: 62 } as DOMRect);
+
+  view.setWindowTransition("opening", true, 300, { width: 440, height: 380 });
+
+  expect(card.dataset.nativeMotion).toBe("true");
+  expect(card.classList.contains("has-native-motion")).toBe(true);
+  expect(card.classList.contains("is-opening")).toBe(true);
+  expect(card.style.getPropertyValue("--chronote-motion-heading-height")).toBe("58px");
+  expect(card.style.getPropertyValue("--chronote-motion-editor-height")).toBe("274px");
+  expect(card.style.getPropertyValue("--chronote-motion-footer-height")).toBe("62px");
+  view.setWindowTransition("opening", true, 300, { width: 76, height: 76 });
+  expect(card.style.getPropertyValue("--chronote-motion-editor-height")).toBe("274px");
+
+  view.setWindowTransition(null);
+
+  expect(card.dataset.nativeMotion).toBeUndefined();
+  expect(card.classList.contains("has-native-motion")).toBe(false);
+  expect(card.classList.contains("is-opening")).toBe(false);
+  expect(card.style.getPropertyValue("--chronote-motion-editor-height")).toBe("");
+  await view.onClose();
+ });
  it.each([
   { trigger: "button", autoHideAfterArchive: undefined, shouldHide: false },
   { trigger: "button", autoHideAfterArchive: false, shouldHide: false },

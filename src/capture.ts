@@ -269,11 +269,39 @@ export class CaptureView extends ItemView {
   this.footerTarget.title = target;
  }
  focusEditor() { this.refreshTarget(); if (this.settingsPanel?.hidden !== false) this.editorView?.focus(); }
- setWindowTransition(state: "opening" | "closing" | null, nativeBounds = false, duration = 300) {
+ setWindowTransition(state: "opening" | "closing" | null, nativeBounds = false, duration = 300, layoutBounds?: { width: number; height: number }) {
   if (state) this.card?.style.setProperty("--chronote-window-duration", `${duration}ms`);
+  if (state && nativeBounds && layoutBounds && this.card?.dataset.nativeMotion !== "true") {
+   const heading = this.card?.querySelector<HTMLElement>(".chronote-heading");
+   const editor = this.card?.querySelector<HTMLElement>(".chronote-editor");
+   const footer = this.card?.querySelector<HTMLElement>(".chronote-footer");
+   if (heading && editor && footer) {
+    const headingHeight = heading.getBoundingClientRect().height;
+    const footerHeight = footer.getBoundingClientRect().height;
+    const currentEditorHeight = editor.getBoundingClientRect().height;
+    const editorStyle = editor.ownerDocument.defaultView?.getComputedStyle(editor);
+    const editorMargins = (Number.parseFloat(editorStyle?.marginTop ?? "0") || 0) +
+     (Number.parseFloat(editorStyle?.marginBottom ?? "0") || 0);
+    const editorHeight = Math.max(1, (currentEditorHeight || layoutBounds.height - headingHeight - footerHeight - 2) - editorMargins);
+    this.card?.style.setProperty("--chronote-motion-heading-height", `${headingHeight}px`);
+    this.card?.style.setProperty("--chronote-motion-editor-height", `${editorHeight}px`);
+    this.card?.style.setProperty("--chronote-motion-footer-height", `${footerHeight}px`);
+   }
+  } else if (!state || !nativeBounds) {
+   for (const property of [
+    "--chronote-window-duration",
+    "--chronote-motion-heading-height",
+    "--chronote-motion-editor-height",
+    "--chronote-motion-footer-height",
+   ]) this.card?.style.removeProperty(property);
+  }
   this.card?.classList.toggle("is-opening", state === "opening");
   this.card?.classList.toggle("is-closing", state === "closing");
   this.card?.classList.toggle("has-native-motion", state !== null && nativeBounds);
+  if (this.card) {
+   if (state !== null && nativeBounds) this.card.dataset.nativeMotion = "true";
+   else delete this.card.dataset.nativeMotion;
+  }
  }
  closeQuickSettings() { if (this.settingsPanel) this.toggleQuickSettings(false); }
  private setStatus(state: string, text: string) { this.status.dataset.state = state; this.status.setText(text); }

@@ -24,7 +24,7 @@ import {
 } from "obsidian";
 import * as http from "http";
 import { execFile, spawn } from "child_process";
-import { setTimeout as scheduleFrame, clearTimeout as cancelFrame } from "node:timers";
+import { setTimeout as scheduleTimeout, clearTimeout as cancelTimeout } from "node:timers";
 
 type CaptureMode = "active" | "fixed" | "new" | "daily" | "view";
 
@@ -180,10 +180,6 @@ function readWindowBounds(bw: ElectronBrowserWindow): WindowBounds {
 	return { x, y, width, height };
 }
 
-export function openingPopoutOpacity(platform: NodeJS.Platform, reduceMotion: boolean, opacity: number): number {
-	return platform === "linux" || reduceMotion ? opacity : 0;
-}
-
 const OBSIDIAN_BUNDLE_ID = "md.obsidian";
 
 /** Bundle id of the frontmost macOS app, or null elsewhere / on failure. */
@@ -236,7 +232,8 @@ export default class FloatingNotesPlugin extends Plugin {
 	private popoutMotion: "opening" | "closing" | null = null;
 	private readonly captureStates = new CaptureStateStream(() => this.captureState());
 	private reopenAfterClose: { trigger?: CaptureTrigger } | null = null;
-	private motionFrame: NodeJS.Timeout | null = null;
+	private motionFrame: number | null = null;
+	private motionWindow: Pick<Window, "requestAnimationFrame" | "cancelAnimationFrame"> | null = null;
 	private motionToken = 0;
 	private motionResolve: (() => void) | null = null;
 	private steadyBounds: ScreenBounds | null = null;
@@ -402,9 +399,11 @@ export default class FloatingNotesPlugin extends Plugin {
 	private cancelPopoutMotion() {
 		this.motionToken++;
 		if (this.motionFrame !== null) {
-			cancelFrame(this.motionFrame);
+			try { (this.motionWindow ?? window).cancelAnimationFrame(this.motionFrame); }
+			catch { window.cancelAnimationFrame(this.motionFrame); }
 			this.motionFrame = null;
 		}
+		this.motionWindow = null;
 		const resolve = this.motionResolve;
 		this.motionResolve = null;
 		this.popoutMotion = null;
@@ -414,35 +413,45 @@ export default class FloatingNotesPlugin extends Plugin {
 		resolve?.();
 	}
 
-	private animatePopout(bw: ElectronBrowserWindow, from: ScreenBounds, to: ScreenBounds, moveBounds: boolean) {
+	private animatePopout(bw: ElectronBrowserWindow, from: ScreenBounds, to: ScreenBounds, moveBounds: boolean, layoutBounds: ScreenBounds) {
 		const opening = this.popoutMotion === "opening";
 		const duration = this.shouldReduceMotion() ? 0 : WINDOW_MOTION_MS;
 		if (duration === 0) return Promise.resolve();
-		this.captureView()?.setWindowTransition(opening ? "opening" : "closing", moveBounds, duration);
-		const startTime = performance.now();
+		const popoutWindow = this.captureWindow?.win;
+		const frameWindow = popoutWindow && typeof popoutWindow.requestAnimationFrame === "function" ? popoutWindow : window;
+		const requestFrame = frameWindow.requestAnimationFrame.bind(frameWindow);
+		this.motionWindow = frameWindow;
+		this.captureView()?.setWindowTransition(opening ? "opening" : "closing", moveBounds, duration, layoutBounds);
+		let startTime: number | null = null;
+		let lastBounds = from;
 		return new Promise<void>(resolve => {
 			this.motionResolve = resolve;
-			const frame = () => {
-				const progress = Math.min(1, (performance.now() - startTime) / duration);
+			const frame = (timestamp: number) => {
+				if (startTime === null) startTime = timestamp;
+				const progress = Math.min(1, Math.max(0, (timestamp - startTime) / duration));
 				const eased = opening ? 1 - (1 - progress) ** 3 : progress ** 3;
 				try {
 					if (!this.isPopoutAlive()) return done();
-					if (moveBounds) bw.setBounds(interpolateBounds(from, to, eased));
-					if (moveBounds && process.platform !== "linux") {
-						bw.setOpacity(this.clampedOpacity() * (opening ? eased : 1 - eased));
+					if (progress > 0 && moveBounds) {
+						const next = interpolateBounds(from, to, eased);
+						if (next.x !== lastBounds.x || next.y !== lastBounds.y ||
+							next.width !== lastBounds.width || next.height !== lastBounds.height) {
+							bw.setBounds(next);
+							lastBounds = next;
+						}
 					}
 				} catch {
 					return done();
 				}
 				if (progress === 1) done();
-				else this.motionFrame = scheduleFrame(frame, 16);
+				else this.motionFrame = requestFrame(frame);
 			};
 			const done = () => {
 				this.motionFrame = null;
 				this.motionResolve = null;
 				resolve();
 			};
-			frame();
+			this.motionFrame = frameWindow.requestAnimationFrame(frame);
 		});
 	}
 
@@ -467,13 +476,14 @@ export default class FloatingNotesPlugin extends Plugin {
 		this.clearFocusReleaseTimer();
 		const reduce = this.shouldReduceMotion();
 		try {
-			bw.setOpacity(openingPopoutOpacity(process.platform, reduce, this.clampedOpacity()));
+			bw.setOpacity(this.clampedOpacity());
 			bw.setIgnoreMouseEvents(true);
 			bw.setFocusable(true);
 			let moveBounds = false;
 			const wayland = this.usesWayland();
 			if (anchor && !reduce && !wayland) {
 				this.allowBallSize(bw);
+				this.captureView()?.setWindowTransition("opening", true, WINDOW_MOTION_MS, target);
 				bw.setBounds(anchor);
 				moveBounds = this.boundsMatch(readWindowBounds(bw), anchor);
 			}
@@ -482,7 +492,7 @@ export default class FloatingNotesPlugin extends Plugin {
 				else bw.setBounds(target);
 				bw.setOpacity(this.clampedOpacity());
 			}
-			const motion = this.animatePopout(bw, readWindowBounds(bw), target, moveBounds);
+			const motion = this.animatePopout(bw, readWindowBounds(bw), target, moveBounds, target);
 			if (!bw.isVisible()) bw.showInactive();
 			this.captureStates.publish();
 			await motion;
@@ -1064,7 +1074,7 @@ export default class FloatingNotesPlugin extends Plugin {
 
 	private clearBlurHide() {
 		if (this.blurHideTimer === null) return;
-		cancelFrame(this.blurHideTimer);
+		cancelTimeout(this.blurHideTimer);
 		this.blurHideTimer = null;
 	}
 
@@ -1083,7 +1093,7 @@ export default class FloatingNotesPlugin extends Plugin {
 			this.clearBlurHide();
 			if (this.popoutHidden || this.popoutMotion) return;
 			// The same click may also send a toggle from the ball or ribbon.
-			this.blurHideTimer = scheduleFrame(() => {
+			this.blurHideTimer = scheduleTimeout(() => {
 				this.blurHideTimer = null;
 				if (this.isPopoutAlive() && !bw.isFocused()) this.hidePopout();
 			}, 150);
@@ -1146,7 +1156,7 @@ export default class FloatingNotesPlugin extends Plugin {
 			try {
 				if (moveBounds) this.allowBallSize(bw);
 				bw.setIgnoreMouseEvents(true);
-				await this.animatePopout(bw, from, anchor ?? from, moveBounds);
+				await this.animatePopout(bw, from, anchor ?? from, moveBounds, from);
 				if (token !== this.motionToken || !this.isPopoutAlive()) return;
 				this.finishHidePopout(bw);
 				// Keep the full-size rectangle while hidden for Obsidian's workspace.

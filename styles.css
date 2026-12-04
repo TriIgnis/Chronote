@@ -364,16 +364,26 @@ body.chronote-card-only .chronote-heading-actions {
 
 .chronote-card.is-opening:not(.has-native-motion) { animation: chronote-enter var(--chronote-window-duration) var(--chronote-enter) both; }
 .chronote-card.is-closing:not(.has-native-motion) { animation: chronote-exit var(--chronote-window-duration) var(--chronote-exit) both; }
-.chronote-card.is-opening.has-native-motion > :not(.chronote-settings-panel) { animation: chronote-content-in calc(var(--chronote-window-duration) * .84) calc(var(--chronote-window-duration) * .12) var(--chronote-enter) both; }
-.chronote-card.is-closing.has-native-motion > :not(.chronote-settings-panel) { animation: chronote-content-out calc(var(--chronote-window-duration) * .6) var(--chronote-exit) both; }
-.chronote-card.is-opening.has-native-motion { animation: chronote-round-in var(--chronote-window-duration) var(--chronote-enter) both; }
-.chronote-card.is-closing.has-native-motion { animation: chronote-round-out var(--chronote-window-duration) var(--chronote-exit) both; }
+.chronote-card.is-opening.has-native-motion { animation: chronote-native-enter var(--chronote-window-duration) var(--chronote-enter) both; }
+.chronote-card.is-closing.has-native-motion { animation: chronote-native-exit var(--chronote-window-duration) var(--chronote-exit) both; }
+.chronote-card.has-native-motion { contain: layout; }
+.chronote-card.has-native-motion > .chronote-heading {
+	flex: 0 0 var(--chronote-motion-heading-height);
+	height: var(--chronote-motion-heading-height);
+}
+.chronote-card.has-native-motion > .chronote-editor {
+	flex: 0 0 var(--chronote-motion-editor-height);
+	height: var(--chronote-motion-editor-height);
+}
+.chronote-card.has-native-motion > .chronote-footer {
+	flex: 0 0 var(--chronote-motion-footer-height);
+	height: var(--chronote-motion-footer-height);
+}
+.chronote-card.has-native-motion { will-change: opacity; }
 @keyframes chronote-enter { from { opacity: 0; transform: translateY(7px) scale(.97); } }
 @keyframes chronote-exit { to { opacity: 0; transform: translateY(7px) scale(.97); } }
-@keyframes chronote-content-in { from { opacity: 0; } }
-@keyframes chronote-content-out { to { opacity: 0; } }
-@keyframes chronote-round-in { from { border-radius: 50%; box-shadow: none; } }
-@keyframes chronote-round-out { to { border-radius: 50%; box-shadow: none; } }
+@keyframes chronote-native-enter { from { opacity: 0; } }
+@keyframes chronote-native-exit { to { opacity: 0; } }
 @keyframes chronote-confirm { from { opacity: .45; } }
 
 @media (max-width: 370px) {

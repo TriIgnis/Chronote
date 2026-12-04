@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
-import Chronote, { openingPopoutOpacity } from "../main.ts";
+import Chronote from "../main.ts";
 import type { CaptureTrigger } from "../src/core/types";
 import { DraftStore } from "../src/storage/DraftStore";
 
@@ -13,6 +13,16 @@ const trigger: CaptureTrigger = {
 
 function openPopout() {
  let visible = true;
+ const scheduledFrames: FrameRequestCallback[] = [];
+ const frameWindow = {
+  closed: false,
+  document,
+  requestAnimationFrame: vi.fn((callback: FrameRequestCallback) => {
+   scheduledFrames.push(callback);
+   return scheduledFrames.length;
+  }),
+  cancelAnimationFrame: vi.fn(),
+ };
  const nativeWindow = {
   getBounds: () => bounds,
   setBounds() {},
@@ -30,23 +40,62 @@ function openPopout() {
  };
  const plugin = Object.assign(new Chronote(), {
   app: { workspace: { layoutReady: true, iterateAllLeaves() {}, getLeavesOfType: () => [] } },
-  captureWindow: { win: { closed: false, document } },
+  captureWindow: { win: frameWindow },
   popoutBW: nativeWindow,
   draftStore: new DraftStore(null, async () => {}),
  });
  plugin.settings = { bounds: null, windowMotion: "off", opacity: 1 } as typeof plugin.settings;
  vi.spyOn(plugin, "saveSettings").mockResolvedValue();
  vi.spyOn(plugin, "workAreaFor" as never).mockReturnValue({ x: 0, y: 0, width: 1200, height: 800 } as never);
- return { plugin, nativeWindow };
+ return { plugin, nativeWindow, frameWindow, scheduledFrames };
 }
 
 describe("reopening the capture popout", () => {
- it("restores native opacity before showing a Linux window after hiding", () => {
-  expect(openingPopoutOpacity("linux", false, 0.8)).toBe(0.8);
-  expect(openingPopoutOpacity("win32", false, 0.8)).toBe(0);
-  expect(openingPopoutOpacity("win32", true, 0.8)).toBe(0.8);
+ it("schedules native bounds updates on the popout renderer animation frames", async () => {
+  const { plugin, nativeWindow, frameWindow, scheduledFrames } = openPopout();
+  const setBounds = vi.spyOn(nativeWindow, "setBounds");
+  const setOpacity = vi.spyOn(nativeWindow, "setOpacity");
+  plugin.settings.windowMotion = "on";
+  plugin["popoutMotion"] = "closing";
+  const startedAt = performance.now();
+
+  const motion = plugin["animatePopout"](
+   nativeWindow as never,
+   { x: 100, y: 200, width: 76, height: 76 },
+   { x: 400, y: 100, width: 440, height: 380 },
+   true,
+  );
+
+  expect(frameWindow.requestAnimationFrame).toHaveBeenCalledOnce();
+  expect(setBounds).not.toHaveBeenCalled();
+  scheduledFrames.shift()!(startedAt);
+  scheduledFrames.shift()!(startedAt + 15);
+  expect(setBounds).not.toHaveBeenCalled();
+  scheduledFrames.shift()!(startedAt + 150);
+  expect(setBounds).toHaveBeenCalledOnce();
+  expect(frameWindow.requestAnimationFrame).toHaveBeenCalledTimes(4);
+  scheduledFrames.shift()!(startedAt + 300);
+  await motion;
+  expect(setBounds).toHaveBeenCalledTimes(2);
+  expect(setOpacity).not.toHaveBeenCalled();
  });
 
+ it("cancels a pending animation frame on the same popout renderer", async () => {
+  const { plugin, nativeWindow, frameWindow } = openPopout();
+  plugin.settings.windowMotion = "on";
+  plugin["popoutMotion"] = "closing";
+  const motion = plugin["animatePopout"](
+   nativeWindow as never,
+   { x: 400, y: 100, width: 440, height: 380 },
+   { x: 800, y: 200, width: 76, height: 76 },
+   true,
+  );
+
+  plugin["cancelPopoutMotion"]();
+  await motion;
+
+  expect(frameWindow.cancelAnimationFrame).toHaveBeenCalledWith(1);
+ });
  it("reopens after a ball click received during the close animation", async () => {
   const { plugin, nativeWindow } = openPopout();
   const phases: Array<[string, number]> = [];
