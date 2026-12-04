@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
 const { resolveConnection } = require('./connection');
-const { clampBallPosition, draggedBallPosition } = require('./position');
+const { ballBounds, clampBallPosition, draggedBallPosition } = require('./position');
 
 const SIZE = 76;
 const SNAP_DISTANCE = 24;
@@ -55,6 +55,9 @@ function savePosition() {
  if (!ball || ball.isDestroyed()) return;
  const [x, y] = ball.getPosition();
  try { fs.writeFileSync(settingsPath(), JSON.stringify({ x, y })); } catch (_) {}
+}
+function setBallPosition(position) {
+ ball.setBounds(ballBounds(position, SIZE));
 }
 function cursorScreenPoint(fallback) {
  try {
@@ -221,7 +224,10 @@ function snapPosition() {
  ];
  const target = edges.reduce((nearest, edge) => edge.distance < nearest.distance ? edge : nearest);
  if (target.distance <= SNAP_DISTANCE) {
-  ball.setPosition(Math.max(left, Math.min(right, target.x)), Math.max(top, Math.min(bottom, target.y)));
+  setBallPosition({
+   x: Math.max(left, Math.min(right, target.x)),
+   y: Math.max(top, Math.min(bottom, target.y)),
+  });
  }
 }
 
@@ -253,26 +259,29 @@ async function toggle(source = 'ball') {
  finally { busy = false; }
 }
 ipcMain.on('move-start', (_event, point) => {
- if (!ball || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
+ if (!ball || ball.isDestroyed() || !Number.isFinite(point?.x) || !Number.isFinite(point?.y)) return;
  const [x, y] = ball.getPosition();
  const cursor = cursorScreenPoint(point);
- moving = { x, y, cursorX: cursor.x, cursorY: cursor.y };
+ moving = { x, y, cursorX: cursor.x, cursorY: cursor.y, lastCursor: cursor };
 });
 ipcMain.on('move-update', (_event, point) => {
- if (!moving || !ball || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
+ if (!moving || !ball || !Number.isFinite(point?.x) || !Number.isFinite(point?.y)) return;
  const cursor = cursorScreenPoint(point);
- const next = draggedBallPosition(moving, cursor, screen.getDisplayMatching({
-  x: moving.x + cursor.x - moving.cursorX,
-  y: moving.y + cursor.y - moving.cursorY,
-  width: SIZE,
-  height: SIZE,
- }).workArea, SIZE, EDGE_INSET);
- ball.setPosition(next.x, next.y);
+ moving.lastCursor = cursor;
+ setBallPosition(draggedBallPosition(moving, cursor));
 });
-ipcMain.on('move-end', (_event, dragged) => {
- const wasMoving = !!moving;
+ipcMain.on('move-end', (_event, { dragged, point } = {}) => {
+ const activeMove = moving;
  moving = null;
- if (!dragged || !wasMoving) return;
+ if (!dragged || !activeMove) return;
+ const fallback = Number.isFinite(point?.x) && Number.isFinite(point?.y) ? point : activeMove.lastCursor;
+ const cursor = cursorScreenPoint(fallback);
+ if (Number.isFinite(cursor.x) && Number.isFinite(cursor.y)) {
+  const workArea = screen.getDisplayNearestPoint(cursor).workArea;
+  const [x, y] = ball.getPosition();
+  const position = clampBallPosition({ x, y }, workArea, SIZE, EDGE_INSET);
+  setBallPosition(position);
+ }
  if (captureState.snapToEdge) snapPosition();
  savePosition();
  void postCapture('/anchor-update', 'ball').catch(() => {});

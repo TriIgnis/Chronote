@@ -17,7 +17,8 @@ function ball() {
  window.eval(script);
  const pointer = (type: string, x: number, id = 1) => {
   const event = new MouseEvent(type, { screenX: x, screenY: 100, detail: 1 });
-  button.dispatchEvent(Object.assign(event, { pointerId: id }));
+  Object.defineProperty(event, "pointerId", { value: id });
+  button.dispatchEvent(event);
  };
  return { bridge, button, pointer };
 }
@@ -48,7 +49,17 @@ describe("ball pointer interactions", () => {
   pointer("pointerdown", 100);
   pointer("pointerup", 142);
   expect(bridge.move).toHaveBeenLastCalledWith({ x: 142, y: 100 });
-  expect(bridge.endMove).toHaveBeenCalledWith(true);
+  expect(bridge.endMove).toHaveBeenCalledWith(true, { x: 142, y: 100 });
+  expect(bridge.toggle).not.toHaveBeenCalled();
+ });
+
+ it("starts dragging from screen coordinates without a movement delta", () => {
+  const { bridge, pointer } = ball();
+  pointer("pointerdown", 100);
+  pointer("pointermove", 142);
+
+  expect(bridge.move).toHaveBeenLastCalledWith({ x: 142, y: 100 });
+  expect(bridge.endMove).not.toHaveBeenCalled();
   expect(bridge.toggle).not.toHaveBeenCalled();
  });
 
@@ -58,7 +69,7 @@ describe("ball pointer interactions", () => {
   pointer("pointermove", 140);
   pointer("pointerup", 100);
   expect(bridge.move).toHaveBeenLastCalledWith({ x: 100, y: 100 });
-  expect(bridge.endMove).toHaveBeenCalledWith(true);
+  expect(bridge.endMove).toHaveBeenCalledWith(true, { x: 100, y: 100 });
   expect(bridge.toggle).not.toHaveBeenCalled();
  });
 
@@ -69,7 +80,10 @@ describe("ball pointer interactions", () => {
   pointer("pointerdown", 300, 1);
   pointer("pointerup", 300, 1);
 
-  expect(bridge.endMove.mock.calls).toEqual([[true], [false]]);
+  expect(bridge.endMove.mock.calls).toEqual([
+   [true, { x: 142, y: 100 }],
+   [false, { x: 300, y: 100 }],
+  ]);
   expect(bridge.toggle).toHaveBeenCalledTimes(1);
   expect(button.dataset.gesture).toBeUndefined();
  });
@@ -80,7 +94,7 @@ describe("ball pointer interactions", () => {
   pointer("pointermove", 142, 1);
   window.dispatchEvent(new Event("blur"));
 
-  expect(bridge.endMove).toHaveBeenCalledWith(true);
+  expect(bridge.endMove).toHaveBeenCalledWith(true, { x: 142, y: 100 });
   expect(button.dataset.gesture).toBeUndefined();
   pointer("pointerdown", 300, 1);
   pointer("pointerup", 300, 1);
@@ -98,7 +112,7 @@ describe("ball pointer interactions", () => {
   pointer("pointercancel", 142);
   pointer("lostpointercapture", 142);
   expect(button.dataset.gesture).toBeUndefined();
-  expect(bridge.endMove.mock.calls).toEqual([[true]]);
+  expect(bridge.endMove.mock.calls).toEqual([[true, { x: 142, y: 100 }]]);
   expect(bridge.toggle).not.toHaveBeenCalled();
  });
 

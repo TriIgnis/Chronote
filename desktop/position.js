@@ -9,11 +9,19 @@ function clampBallPosition(position, workArea, size, inset) {
  };
 }
 
-function draggedBallPosition(moving, cursor, workArea, size, inset) {
- return clampBallPosition({
-  x: Math.round(moving.x + cursor.x - moving.cursorX),
-  y: Math.round(moving.y + cursor.y - moving.cursorY),
- }, workArea, size, inset);
+function draggedBallPositionByDelta(position, delta) {
+ return { x: position.x + delta.x, y: position.y + delta.y };
 }
 
-module.exports = { clampBallPosition, draggedBallPosition };
+function ballBounds(position, size) {
+ return { x: Math.round(position.x), y: Math.round(position.y), width: size, height: size };
+}
+
+function draggedBallPosition(moving, cursor) {
+ return {
+  x: Math.round(moving.x + cursor.x - moving.cursorX),
+  y: Math.round(moving.y + cursor.y - moving.cursorY),
+ };
+}
+
+module.exports = { ballBounds, clampBallPosition, draggedBallPosition };

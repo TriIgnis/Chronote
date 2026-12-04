@@ -11,12 +11,21 @@ button.addEventListener('pointerdown', event => {
   try { button.releasePointerCapture(event.pointerId); } catch (_) {}
  }
  button.setPointerCapture(event.pointerId);
- pointer = { id: event.pointerId, x: event.screenX, y: event.screenY, moved: false };
+ pointer = {
+  id: event.pointerId,
+  x: event.screenX,
+  y: event.screenY,
+  moved: false,
+  screenX: event.screenX,
+  screenY: event.screenY,
+ };
  button.dataset.gesture = 'pressed';
  window.chronote.startMove({ x: event.screenX, y: event.screenY });
 });
 function updatePosition(event) {
  if (!pointer || pointer.id !== event.pointerId) return;
+ pointer.screenX = event.screenX;
+ pointer.screenY = event.screenY;
  pointer.moved ||= Math.hypot(event.screenX - pointer.x, event.screenY - pointer.y) > DRAG_THRESHOLD;
  if (!pointer.moved) return;
  button.dataset.gesture = 'dragging';
@@ -32,7 +41,7 @@ button.addEventListener('pointerup', event => {
 });
 function finishInterruptedDrag(event) {
  if (!pointer || pointer.id !== event.pointerId) return;
- window.chronote.endMove(pointer.moved);
+ window.chronote.endMove(pointer.moved, { x: pointer.screenX, y: pointer.screenY });
  pointer = null;
  delete button.dataset.gesture;
 }
