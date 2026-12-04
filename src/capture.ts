@@ -17,6 +17,7 @@ const AUTO_HIDE_LABEL = "归档后自动收起";
 export interface CaptureViewActions {
  updateSettings(patch: CaptureViewSettingsPatch): Promise<void>;
  startBall(): void;
+ openHistory?(): void;
  hidePopout?(view: CaptureView): boolean;
 }
 
@@ -49,6 +50,11 @@ export class CaptureView extends ItemView {
   headingText.createEl("h2", { text: "Chronote" });
   this.target = headingText.createEl("p", { cls: "chronote-target-label" });
   const headingActions = header.createDiv({ cls: "chronote-heading-actions" });
+  const historyButton = headingActions.createEl("button", { cls: "chronote-icon-button", attr: {
+   type: "button", "aria-label": "打开 Chronote History", title: "历史记录",
+  } });
+  setIcon(historyButton, "history");
+  this.registerDomEvent(historyButton, "click", () => this.actions.openHistory?.());
   this.settingsButton = headingActions.createEl("button", { cls: "chronote-icon-button chronote-settings-trigger", attr: {
    type: "button", "aria-label": "悬浮球和窗口设置", title: "更多操作和悬浮球设置",
    "aria-expanded": "false", "aria-controls": "chronote-quick-settings",

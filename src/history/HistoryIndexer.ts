@@ -18,10 +18,18 @@ function comparePaths(left: string, right: string): number {
 }
 
 function compareRecords(left: HistoryRecord, right: HistoryRecord): number {
+	if (left.dateKey && !right.dateKey) return -1;
+	if (!left.dateKey && right.dateKey) return 1;
+	if (left.dateKey && right.dateKey && left.dateKey !== right.dateKey) {
+		return comparePaths(right.dateKey, left.dateKey);
+	}
 	if (left.timestamp !== null && right.timestamp === null) return -1;
 	if (left.timestamp === null && right.timestamp !== null) return 1;
 	if (left.timestamp !== null && right.timestamp !== null && left.timestamp !== right.timestamp) {
 		return right.timestamp - left.timestamp;
+	}
+	if (left.timeLabel && right.timeLabel && left.timeLabel !== right.timeLabel) {
+		return comparePaths(right.timeLabel, left.timeLabel);
 	}
 	return comparePaths(left.filePath, right.filePath) || left.startOffset - right.startOffset;
 }

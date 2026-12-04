@@ -397,6 +397,101 @@ body.chronote-card-only .chronote-heading-actions {
 .chronote-view[data-window-motion="off"] * { animation: none !important; transition: none !important; }
 .chronote-view[data-window-motion="off"] button:active { transform: none; }
 
+/* Chronote History timeline and read-only detail. */
+.view-content.chronote-history-view,
+.chronote-history-view {
+	--chronote-paper: var(--background-primary, #FFFCF8);
+	--chronote-surface: var(--background-secondary, #FFF9F3);
+	--chronote-ink: var(--text-normal, #39332F);
+	--chronote-muted: var(--text-muted, #756960);
+	--chronote-line: var(--background-modifier-border, #EEE7DF);
+	--chronote-accent: var(--interactive-accent, #A85C3C);
+	--chronote-button: var(--interactive-accent, #A85C3C);
+	--chronote-button-hover: var(--interactive-accent-hover, #823820);
+	--chronote-tint: color-mix(in srgb, var(--chronote-accent) 13%, var(--chronote-paper));
+	display: flex;
+	min-width: 0;
+	min-height: 0;
+	height: 100%;
+	padding: clamp(8px, 2.5vw, 18px);
+	overflow: hidden;
+	background: var(--chronote-paper);
+	color: var(--chronote-ink);
+}
+.chronote-history-shell { display: flex; width: 100%; max-width: 760px; min-width: 0; min-height: 0; flex-direction: column; margin: 0 auto; }
+.chronote-history-timeline-page { display: flex; min-width: 0; min-height: 0; flex: 1; flex-direction: column; }
+.chronote-history-header { display: flex; align-items: center; padding: 2px 2px 16px; }
+.chronote-history-brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.chronote-history-icon { display: grid; width: 38px; height: 38px; flex: 0 0 38px; place-items: center; border-radius: 13px; background: var(--chronote-tint); color: var(--chronote-accent); }
+.chronote-history-icon svg { width: 20px; height: 20px; }
+.chronote-history-brand-copy { display: grid; gap: 3px; min-width: 0; }
+.chronote-history-brand-copy h1 { margin: 0; font-size: 1.18rem; font-weight: 680; letter-spacing: -.025em; }
+.chronote-history-brand-copy p { margin: 0; color: var(--chronote-muted); font-size: var(--font-ui-small); }
+.chronote-history-search-wrap { display: flex; min-height: 43px; align-items: center; gap: 9px; padding: 0 11px; border: 1px solid var(--chronote-line); border-radius: 12px; background: var(--chronote-surface); }
+.chronote-history-search-icon { display: grid; color: var(--chronote-muted); place-items: center; }
+.chronote-history-search-icon svg { width: 17px; height: 17px; }
+.chronote-history-search-wrap input { min-width: 0; flex: 1; padding: 0; border: 0; outline: 0; background: transparent; box-shadow: none; color: var(--chronote-ink); }
+.chronote-history-search-wrap input:focus { outline: 0; box-shadow: none; }
+.chronote-history-search-wrap:focus-within { border-color: var(--chronote-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--chronote-accent) 18%, transparent); }
+.chronote-history-shortcut { color: var(--chronote-muted); font-size: var(--font-ui-smaller); white-space: nowrap; }
+.chronote-history-filters { display: flex; align-items: center; gap: 5px; padding: 12px 0 7px; }
+.chronote-history-filter { min-height: 29px; padding: 0 11px; border: 1px solid transparent; border-radius: 999px; background: transparent; color: var(--chronote-muted); font-size: var(--font-ui-small); cursor: pointer; }
+.chronote-history-filter:hover { background: var(--chronote-tint); color: var(--chronote-ink); }
+.chronote-history-filter[aria-pressed="true"] { border-color: color-mix(in srgb, var(--chronote-accent) 20%, var(--chronote-line)); background: var(--chronote-tint); color: var(--chronote-accent); font-weight: 620; }
+.chronote-history-status { min-height: 1.2em; margin: 0 0 7px; color: var(--chronote-muted); font-size: var(--font-ui-smaller); }
+.chronote-history-scroll { min-height: 0; flex: 1; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.chronote-history-day { padding: 8px 0 4px; }
+.chronote-history-day-heading { margin: 0 0 5px 2px; color: var(--chronote-muted); font-size: var(--font-ui-smaller); font-weight: 680; letter-spacing: .035em; text-transform: uppercase; }
+.chronote-history-record-list { display: grid; }
+.chronote-history-record { display: grid; width: 100%; grid-template-columns: 26px minmax(0, 1fr); gap: 9px; padding: 7px 9px 9px 2px; border: 0; border-radius: 11px; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.chronote-history-record:hover,
+.chronote-history-record[aria-current="true"] { background: color-mix(in srgb, var(--chronote-tint) 68%, transparent); }
+.chronote-history-record:focus-visible { outline: 2px solid var(--chronote-accent); outline-offset: -2px; }
+.chronote-history-record-rail { position: relative; display: flex; justify-content: center; }
+.chronote-history-record-rail::after { position: absolute; top: 15px; bottom: -13px; width: 1px; background: var(--chronote-line); content: ""; }
+.chronote-history-day:last-child .chronote-history-record:last-child .chronote-history-record-rail::after { display: none; }
+.chronote-history-record-dot { z-index: 1; width: 8px; height: 8px; margin-top: 7px; border: 2px solid var(--chronote-accent); border-radius: 50%; background: var(--chronote-paper); }
+.chronote-history-record-body { display: grid; min-width: 0; gap: 3px; }
+.chronote-history-record-meta { display: flex; min-width: 0; align-items: center; gap: 9px; color: var(--chronote-muted); font-size: var(--font-ui-smaller); }
+.chronote-history-record-time { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+.chronote-history-record-file { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chronote-history-record-title { overflow: hidden; margin: 0; color: var(--chronote-ink); font-size: var(--font-ui-medium); font-weight: 630; text-overflow: ellipsis; white-space: nowrap; }
+.chronote-history-record-summary { display: -webkit-box; overflow: hidden; margin: 0; color: var(--chronote-muted); font-size: var(--font-ui-small); line-height: 1.45; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.chronote-history-view mark { border-radius: 3px; background: color-mix(in srgb, var(--chronote-accent) 22%, transparent); color: var(--chronote-ink); }
+.chronote-history-more { display: block; min-height: 35px; margin: 7px auto 16px; padding: 0 15px; border: 1px solid var(--chronote-line); border-radius: 9px; background: var(--chronote-surface); color: var(--chronote-muted); cursor: pointer; }
+.chronote-history-more:hover { border-color: var(--chronote-accent); color: var(--chronote-accent); }
+.chronote-history-empty { display: grid; min-height: 200px; align-content: center; justify-items: center; gap: 12px; color: var(--chronote-muted); text-align: center; }
+.chronote-history-empty p { max-width: 320px; margin: 0; }
+.chronote-history-empty-icon { color: var(--chronote-accent); opacity: .8; }
+.chronote-history-empty-icon svg { width: 27px; height: 27px; }
+.chronote-history-detail { display: flex; min-width: 0; min-height: 0; flex: 1; flex-direction: column; }
+.chronote-history-detail[hidden] { display: none; }
+.chronote-history-detail-header { display: flex; align-items: center; gap: 10px; padding: 1px 0 14px; border-bottom: 1px solid var(--chronote-line); }
+.chronote-history-icon-button { display: grid; width: 34px; height: 34px; flex: 0 0 34px; place-items: center; border: 0; border-radius: 9px; background: transparent; color: var(--chronote-muted); cursor: pointer; }
+.chronote-history-icon-button:hover { background: var(--chronote-tint); color: var(--chronote-accent); }
+.chronote-history-icon-button svg { width: 17px; height: 17px; }
+.chronote-history-detail-heading { display: grid; min-width: 0; flex: 1; gap: 4px; }
+.chronote-history-detail-heading h1 { overflow: hidden; margin: 0; font-size: 1rem; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.chronote-history-detail-heading p { overflow: hidden; margin: 0; color: var(--chronote-muted); font-size: var(--font-ui-smaller); text-overflow: ellipsis; white-space: nowrap; }
+.chronote-history-detail-actions { display: flex; align-items: center; gap: 3px; }
+.chronote-history-source-button { min-height: 32px; padding: 0 10px; border: 1px solid var(--chronote-line); border-radius: 8px; background: var(--chronote-surface); color: var(--chronote-ink); font-size: var(--font-ui-small); white-space: nowrap; cursor: pointer; }
+.chronote-history-source-button:hover { border-color: var(--chronote-accent); color: var(--chronote-accent); }
+.chronote-history-markdown { min-height: 0; flex: 1; overflow: auto; padding: 18px 5px 30px; color: var(--chronote-ink); line-height: 1.65; }
+.chronote-history-markdown > :first-child { margin-top: 0; }
+.chronote-history-markdown pre { overflow: auto; padding: 12px; border-radius: 9px; background: var(--chronote-surface); }
+.chronote-history-markdown blockquote { border-color: var(--chronote-accent); }
+.chronote-history-empty-content,
+.chronote-history-render-error { color: var(--chronote-muted); }
+body.chronote-history-popout .workspace-leaf-content[data-type="chronote-history"] > .view-header { display: none; }
+@media (max-width: 470px) {
+	.view-content.chronote-history-view,
+	.chronote-history-view { padding: 8px; }
+	.chronote-history-shortcut { display: none; }
+	.chronote-history-record-file { display: none; }
+	.chronote-history-detail-header { gap: 5px; }
+	.chronote-history-source-button { padding: 0 7px; }
+}
+
 /* Reused from atomic-editor (MIT), adapted below for Chronote. */
 /*
  * @atomic/editor — inline live-preview styles.

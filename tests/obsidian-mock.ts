@@ -3,6 +3,10 @@ export class TFolder { path = ""; }
 export class Plugin {}
 export class PluginSettingTab {}
 export class FuzzySuggestModal {}
+export class Component { load() {} unload() {} }
+export class MarkdownRenderer {
+ static async render(_app: unknown, markdown: string, element: HTMLElement) { element.textContent = markdown; }
+}
 export class Scope {
  private handlers = new Map<string, (event: KeyboardEvent) => unknown>();
  constructor(private parent?: Scope) {}

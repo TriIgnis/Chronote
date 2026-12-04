@@ -75,6 +75,17 @@ describe("HistoryIndexer", () => {
   expect(indexer.getById(firstId)?.filePath).toBe("a-original.md");
  });
 
+ it("keeps dated records ahead of older timestamped records when time is missing", async () => {
+  const fixture = vaultFixture({
+   "Logs/2026-12-04.md": `<!-- chronote:${firstId} -->\n\nDate without a time\n`,
+   "Logs/2026-12-03.md": `<!-- chronote:${secondId} -->\n## 23:59:59\n\nPrevious day\n`,
+  });
+  const indexer = new HistoryIndexer(fixture.app);
+  await indexer.initialize();
+
+  expect(indexer.getRecords().map(record => record.id)).toEqual([firstId, secondId]);
+ });
+
  it("updates, renames, and removes only the affected file records", async () => {
   const fixture = vaultFixture({
    "Inbox.md": `<!-- chronote:${firstId} -->\n## 09:00:00\n\nOld version\n`,

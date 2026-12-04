@@ -96,11 +96,13 @@ describe("capture view drafts", () => {
   await view.onClose();
  });
 
- it("keeps settings as the only card header action", async () => {
+ it("keeps History and settings actions in the card header", async () => {
   const view = new CaptureView({} as never, app, () => settings, new DraftStore(null, async () => {}));
   await view.onOpen();
   const actions = view.contentEl.querySelectorAll(".chronote-heading button");
-  expect(Array.from(actions, button => button.getAttribute("aria-label"))).toEqual(["悬浮球和窗口设置"]);
+  expect(Array.from(actions, button => button.getAttribute("aria-label"))).toEqual([
+   "打开 Chronote History", "悬浮球和窗口设置",
+  ]);
  });
 
  it("opens and closes the popup settings panel accessibly", async () => {
@@ -239,6 +241,18 @@ describe("capture view drafts", () => {
   }
   expect(store.current?.archivePath).toBeUndefined();
   expect(editor.state.doc.toString()).toContain("中文");
+  await view.onClose();
+ });
+ it("opens Chronote History from the Capture header", async () => {
+  const openHistory = vi.fn();
+  const view = new CaptureView({} as never, app, () => settings, new DraftStore(null, async () => {}), {
+   updateSettings: async () => {}, startBall: () => {}, openHistory,
+  });
+  await view.onOpen();
+
+  view.contentEl.querySelector<HTMLButtonElement>("[aria-label='打开 Chronote History']")?.click();
+
+  expect(openHistory).toHaveBeenCalledOnce();
   await view.onClose();
  });
  it("marks native bounds motion for compositor-friendly card animation", async () => {

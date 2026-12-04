@@ -19,9 +19,9 @@
 
 ## H2：Timeline UI
 
-- [ ] 独立 History Workspace View、打开命令和 Capture 入口。
-- [ ] 按日期分组、时间排序、快速日期筛选和滚动分页。
-- [ ] Paper/Midnight/System 样式及加载、空、错误状态。
+- [x] 独立 History Workspace View、打开命令和 Capture 入口。
+- [x] 按日期分组、时间排序、快速日期筛选和滚动分页。
+- [x] Paper/Midnight/System 样式及加载、空、错误状态。
 
 ## H3：搜索、阅读与原文定位
 

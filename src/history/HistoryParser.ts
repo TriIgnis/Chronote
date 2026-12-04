@@ -38,6 +38,14 @@ function localTimeLabel(date: Date): string {
  return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 
+function isDateKey(value: string): boolean {
+	const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+	if (!match) return false;
+	const [, year, month, day] = match.map(Number);
+	const date = new Date(year, month - 1, day);
+	return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
+}
+
 function localTimestamp(dateKey: string, time: string): number | null {
  const dateParts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
  const timeParts = /^(\d{2}):(\d{2}):(\d{2})$/.exec(time);
@@ -53,10 +61,10 @@ function localTimestamp(dateKey: string, time: string): number | null {
 function dateFromPath(filePath: string, id: string): InferredDate {
  const filename = filePath.slice(filePath.lastIndexOf("/") + 1).replace(/\.md$/i, "");
  const newNote = /^(\d{4}-\d{2}-\d{2}) (\d{2})-(\d{2})-(\d{2}) ([0-9a-f-]{36})$/i.exec(filename);
- if (newNote && newNote[5].toLowerCase() === id.toLowerCase()) {
+ if (newNote && newNote[5].toLowerCase() === id.toLowerCase() && isDateKey(newNote[1])) {
   return { dateKey: newNote[1], time: `${newNote[2]}:${newNote[3]}:${newNote[4]}` };
  }
- if (/^\d{4}-\d{2}-\d{2}$/.test(filename)) return { dateKey: filename, time: null };
+ if (isDateKey(filename)) return { dateKey: filename, time: null };
  return { dateKey: null, time: null };
 }
 

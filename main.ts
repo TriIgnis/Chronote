@@ -7,10 +7,14 @@ import { vaultIdentity } from "./src/ipc/VaultIdentity";
 import { clampBounds, interpolateBounds, preferredCaptureBounds, windowBoundsAroundAnchor, WorkArea } from "./src/window/WindowBounds";
 import { ThemeManager } from "./src/theme/ThemeManager";
 import { DEFAULT_THEME } from "./src/theme/DesignTokens";
+import { HistoryIndexer } from "./src/history/HistoryIndexer";
+import { HISTORY_VIEW_TYPE, HistoryView } from "./src/history/HistoryView";
+import { parseHistoryFile, type HistoryRecord } from "./src/history/HistoryParser";
 import {
 	App,
 	FuzzySuggestModal,
 	FileSystemAdapter,
+	MarkdownView,
 	TFile,
 	Notice,
 	Plugin,
@@ -208,6 +212,8 @@ export default class FloatingNotesPlugin extends Plugin {
 	settings: FloatingNotesSettings;
 	private dataStore: PluginDataStore;
 	private draftStore: DraftStore;
+	private historyIndexer: HistoryIndexer | null = null;
+	private historyOpening: Promise<void> | null = null;
 	private captureWindow: WorkspaceWindow | null = null;
 	/** The leaf holding the captured note or view. Panels split off this one. */
 	private contentLeaf: WorkspaceLeaf | null = null;
@@ -248,11 +254,15 @@ export default class FloatingNotesPlugin extends Plugin {
 		this.registerView(CAPTURE_VIEW_TYPE, (leaf) => new CaptureView(leaf, this.app, () => this.settings, this.draftStore, {
 			updateSettings: patch => this.updateCaptureViewSettings(patch),
 			startBall: () => this.startBall(),
+			openHistory: () => this.requestOpenHistory(),
 			hidePopout: view => {
 				if (this.unloaded || this.captureView() !== view) return false;
 				this.hidePopout();
 				return true;
 			},
+		}));
+		this.registerView(HISTORY_VIEW_TYPE, leaf => new HistoryView(leaf, this.app, this.getHistoryIndexer(), () => this.settings.theme, {
+			openSource: record => this.openHistorySource(record),
 		}));
 		this.addRibbonIcon("pencil", "打开 Chronote", () => { void this.toggleCapture(); });
 
@@ -262,6 +272,12 @@ export default class FloatingNotesPlugin extends Plugin {
 			callback: () => {
 				void this.toggleCapture();
 			},
+		});
+
+		this.addCommand({
+			id: "open-history",
+			name: "打开 Chronote History",
+			callback: () => this.requestOpenHistory(),
 		});
 
 		this.registerObsidianProtocolHandler("chronote", () => {
@@ -366,6 +382,68 @@ export default class FloatingNotesPlugin extends Plugin {
 		return view instanceof CaptureView ? view : null;
 	}
 
+	private getHistoryIndexer(): HistoryIndexer {
+		if (!this.historyIndexer) this.historyIndexer = new HistoryIndexer(this.app);
+		return this.historyIndexer;
+	}
+
+	private requestOpenHistory() {
+		void this.openHistory().catch(error => {
+			console.error("Chronote: failed to open History", error);
+			new Notice("Chronote：无法打开 History，请查看开发者控制台。");
+		});
+	}
+
+	private openHistory(): Promise<void> {
+		if (this.historyOpening) return this.historyOpening;
+		this.historyOpening = this.openHistoryLeaf().finally(() => { this.historyOpening = null; });
+		return this.historyOpening;
+	}
+
+	private async openHistoryLeaf(): Promise<void> {
+		const existing = this.app.workspace.getLeavesOfType(HISTORY_VIEW_TYPE)[0];
+		if (existing) {
+			await this.app.workspace.revealLeaf(existing);
+			return;
+		}
+		const leaf = this.app.workspace.openPopoutLeaf({ size: { width: 680, height: 560 } });
+		await leaf.setViewState({ type: HISTORY_VIEW_TYPE, active: true });
+		await this.app.workspace.revealLeaf(leaf);
+	}
+
+	private async openHistorySource(record: HistoryRecord): Promise<void> {
+		let file = this.app.vault.getAbstractFileByPath(record.filePath);
+		let markdown = file instanceof TFile ? await this.app.vault.cachedRead(file) : null;
+		let confirmed = markdown && file instanceof TFile
+			? parseHistoryFile(file.path, markdown).find(entry => entry.id.toLowerCase() === record.id.toLowerCase())
+			: undefined;
+
+		if (!confirmed) {
+			const indexed = this.historyIndexer?.getById(record.id);
+			if (indexed && indexed.filePath !== record.filePath) {
+				file = this.app.vault.getAbstractFileByPath(indexed.filePath);
+				markdown = file instanceof TFile ? await this.app.vault.cachedRead(file) : null;
+				confirmed = markdown && file instanceof TFile
+					? parseHistoryFile(file.path, markdown).find(entry => entry.id.toLowerCase() === record.id.toLowerCase())
+					: undefined;
+			}
+		}
+
+		if (!(file instanceof TFile) || !confirmed) throw new Error("记录已移动或不存在，请刷新 History 后重试。");
+		const line = confirmed.startLine;
+		const leaf = this.app.workspace.getLeaf("tab");
+		await leaf.openFile(file);
+		if (leaf.view instanceof MarkdownView && leaf.view.getMode() !== "source") {
+			await leaf.setViewState({ type: "markdown", active: true, state: { file: file.path, mode: "source" } });
+		}
+		await this.app.workspace.revealLeaf(leaf);
+		if (!(leaf.view instanceof MarkdownView)) throw new Error("Obsidian 没有提供可定位的 Markdown 编辑器。");
+		const position = { line, ch: 0 };
+		leaf.view.editor.setCursor(position);
+		leaf.view.editor.scrollIntoView({ from: position, to: position }, true);
+		leaf.view.editor.focus();
+	}
+
 	private requestCapture(trigger?: CaptureTrigger) {
 		void this.toggleCapture(trigger).catch(error => {
 			console.error("Chronote: failed to toggle capture window", error);
@@ -428,7 +506,8 @@ export default class FloatingNotesPlugin extends Plugin {
 			this.motionResolve = resolve;
 			const frame = (timestamp: number) => {
 				if (startTime === null) startTime = timestamp;
-				const progress = Math.min(1, Math.max(0, (timestamp - startTime) / duration));
+				const elapsed = timestamp - startTime;
+				const progress = elapsed >= duration ? 1 : Math.max(0, elapsed / duration);
 				const eased = opening ? 1 - (1 - progress) ** 3 : progress ** 3;
 				try {
 					if (!this.isPopoutAlive()) return done();
@@ -580,6 +659,8 @@ export default class FloatingNotesPlugin extends Plugin {
 
 	onunload() {
 		this.unloaded = true;
+		this.historyIndexer?.dispose();
+		this.historyIndexer = null;
 		void this.draftStore?.flush().catch(() => new Notice("Chronote：草稿保存失败，请检查存储空间。"));
 		this.applyBackgroundThrottling(true);
 		const bw = this.popoutBW;
@@ -615,6 +696,9 @@ export default class FloatingNotesPlugin extends Plugin {
 		await this.dataStore.update({ ...this.settings, schemaVersion: 1 });
 		for (const leaf of this.app.workspace.getLeavesOfType(CAPTURE_VIEW_TYPE)) {
 			if (leaf.view instanceof CaptureView) leaf.view.refreshTarget();
+		}
+		for (const leaf of this.app.workspace.getLeavesOfType(HISTORY_VIEW_TYPE)) {
+			if (leaf.view instanceof HistoryView) leaf.view.refreshTheme();
 		}
 	}
 
