@@ -448,6 +448,7 @@ body.chronote-card-only .chronote-heading-actions {
 .chronote-history-day-heading { margin: 0 0 5px 2px; color: var(--chronote-muted); font-size: var(--font-ui-smaller); font-weight: 680; letter-spacing: .035em; text-transform: uppercase; }
 .chronote-history-record-list { display: grid; }
 .chronote-history-record { display: grid; width: 100%; grid-template-columns: 26px minmax(0, 1fr); gap: 9px; padding: 7px 9px 9px 2px; border: 0; border-radius: 11px; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.chronote-history-view button.chronote-history-record { box-sizing: border-box; height: auto; min-height: 58px; max-height: none; align-items: start; line-height: normal; }
 .chronote-history-record:hover,
 .chronote-history-record[aria-current="true"] { background: color-mix(in srgb, var(--chronote-tint) 68%, transparent); }
 .chronote-history-record:focus-visible { outline: 2px solid var(--chronote-accent); outline-offset: -2px; }

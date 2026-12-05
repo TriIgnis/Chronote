@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { TFile } from "obsidian";
 import { HistoryIndexer } from "../src/history/HistoryIndexer";
 import { HistoryView } from "../src/history/HistoryView";
@@ -19,6 +21,12 @@ function filterButton(view: HistoryView, label: string) {
 }
 
 beforeAll(() => {
+ const workspaceDefaults = document.createElement("style");
+ workspaceDefaults.textContent = ".workspace-leaf-content button { height: 30px; }";
+ document.head.appendChild(workspaceDefaults);
+ const pluginStyles = document.createElement("style");
+ pluginStyles.textContent = readFileSync(resolve(__dirname, "../styles.css"), "utf8");
+ document.head.appendChild(pluginStyles);
  const proto = HTMLElement.prototype as any;
  proto.empty = function () { this.replaceChildren(); };
  proto.addClass = function (name: string) { this.classList.add(name); };
@@ -93,6 +101,24 @@ describe("HistoryView", () => {
   expect(openSource).toHaveBeenCalledWith(indexer.getById(firstId));
   await view.onClose();
   view.contentEl.remove();
+ });
+
+ it("lets record buttons grow beyond Obsidian's default button height", async () => {
+  const fixture = historyFixture();
+  const indexer = new HistoryIndexer(fixture.app);
+  const view = new HistoryView({} as never, fixture.app, indexer, () => "paper", { openSource: async () => {} });
+  const workspaceContent = document.createElement("div");
+  workspaceContent.className = "workspace-leaf-content";
+  workspaceContent.appendChild(view.contentEl);
+  document.body.appendChild(workspaceContent);
+  await view.onOpen();
+  await indexer.initialize();
+
+  const record = view.contentEl.querySelector<HTMLButtonElement>(".chronote-history-record")!;
+  expect(getComputedStyle(record).height).toBe("auto");
+
+  await view.onClose();
+  workspaceContent.remove();
  });
 
  it("filters with multiple Chinese keywords and keeps legacy unknown dates out of date filters", async () => {
