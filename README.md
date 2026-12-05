@@ -1,6 +1,22 @@
 # Chronote
 
-Chronote 是 Obsidian 桌面端悬浮记录插件，用于随手记下工作流和想法。基于 [Floating Notes](https://github.com/haotiencheng/obsidian-floating-notes) v1.8.4（提交 `044e07b8bbff71c912efac642bb504f2a3abfd5d`）修改，保留了其悬浮窗口、置顶、窗口位置记忆和本地触发方案。原项目使用 MIT 许可证，版权与许可见 [LICENSE](LICENSE)。
+Chronote 是 Obsidian 桌面端悬浮记录工具，用于快速记录工作流和想法。记录保存在当前 Vault 中，并可通过 History 时间线搜索和找回。Chronote 使用 MIT 许可证，许可文本和上游版权信息见 [LICENSE](LICENSE)。
+
+## 效果展示
+
+桌面悬浮球常驻在其他窗口上方，轻呼吸提示待机状态，点击即可打开速记窗口。
+
+<p align="center">
+  <img src="docs/reviews/assets/chronote-v021-motion.gif" alt="Chronote 桌面悬浮球的呼吸、悬停和状态反馈动画" width="520">
+</p>
+<p align="center"><sub>Windows 11 · 悬浮球待机与交互状态</sub></p>
+
+速记窗口提供 Paper 暖纸和 Midnight 暖夜主题，也可跟随 Obsidian 外观。
+
+<p align="center">
+  <img src="docs/reviews/assets/chronote-fluid-light.png" alt="Chronote Paper 暖纸主题速记窗口" width="49%">
+  <img src="docs/reviews/assets/chronote-fluid-dark.png" alt="Chronote Midnight 暖夜主题速记窗口" width="49%">
+</p>
 
 ## 桌面常驻悬浮球
 
